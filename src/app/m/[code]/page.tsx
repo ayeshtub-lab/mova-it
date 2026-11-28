@@ -351,9 +351,9 @@ export default async function MomentPage({ params, searchParams }: PageProps<"/m
         {/* Someone with a shot here: offer notifications now (hearts on it are what bring them back). */}
         {user && view.angles.some((a) => a.isMine) && <PushAsk labels={dict.push} locale={locale} />}
 
-        {/* «✨ حالة بكبسة» (2026-11-28): the member's own video from their clips here (one at least) — for them
+        {/* «✨ حالة بكبسة» (2026-11-28): the member's own video from their clips and photos here (30–40 s) — for them
             only, nothing public changes (src/server/reel.ts). */}
-        {user && !user.isGuest && view.kind !== "DAILY" && view.angles.some((a) => a.isMine && a.mediaType === "VIDEO") && (await canReel(user.id, view.id)) && <StatusReel code={view.code} labels={dict.reel} />}
+        {user && !user.isGuest && view.kind !== "DAILY" && view.angles.some((a) => a.isMine) && (await canReel(user.id, view.id)) && <StatusReel code={view.code} labels={dict.reel} />}
 
         {/* «🔒 لحظتك خاصة» (2026-11-25, members' note): every moment a guest made since 1/10 (6 of 6) was
             private: a guest can't post for everyone, and didn't notice. Said plainly on their own moment,

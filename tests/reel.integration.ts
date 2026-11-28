@@ -5,7 +5,7 @@
 import "./env";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
-import { canReel, publicReel, REEL_MIN_SECONDS, ReelError, reelsOf, reelShots } from "../src/server/reel";
+import { canReel, publicReel, REEL_MAX_SECONDS, REEL_MIN_SECONDS, ReelError, reelsOf, reelShots } from "../src/server/reel";
 
 const TAG = "[reeltest]";
 const out: string[] = [];
@@ -25,26 +25,28 @@ async function main() {
     await shot(other.id);
     await shot(other.id);
 
-    await check("no clip of my own (others' don't count): no video", async () => {
+    await check("one photo of mine (others' don't count): too short for 30 seconds", async () => {
       await db.angle.create({ data: { momentId: m.id, contributorId: other.id, mediaType: "VIDEO", status: "READY", screening: "allowed", mediaPath: "o.mp4", durationSec: 30 } });
-      assert.equal(await canReel(me.id, m.id), false);
-      await assert.rejects(() => reelShots(me, m.code), (e) => e instanceof ReelError && e.code === "no_video");
-    });
-    await check("one short clip and one photo: too short for 40 seconds", async () => {
-      await shot(me.id, { mediaType: "VIDEO", mediaPath: "v0.mp4", durationSec: 5 });
-      assert.equal(await canReel(me.id, m.id), false, "the button only shows where 40 s is possible");
+      assert.equal(await canReel(me.id, m.id), false, "the button only shows where 30 s is possible");
       await assert.rejects(() => reelShots(me, m.code), (e) => e instanceof ReelError && e.code === "too_short");
     });
-    await check("clips first, my shots only, 40 seconds at least, a song muted", async () => {
-      await shot(me.id, { mediaType: "VIDEO", musicNote: "pop song", mediaPath: "v.mp4", durationSec: 20 });
-      for (let i = 0; i < 8; i++) await shot(me.id);
+    await check("photos alone: 30 to 40 seconds", async () => {
+      for (let i = 0; i < 7; i++) await shot(me.id);
       assert.equal(await canReel(me.id, m.id), true);
+      const { plan } = await reelShots(me, m.code);
+      const length = 4.4 + plan.reduce((a, b) => a + b, 0) - 0.45 * (plan.length + 1);
+      assert.ok(length >= REEL_MIN_SECONDS && length <= REEL_MAX_SECONDS, `length ${length}`);
+    });
+    await check("my clips go in when I have them, a song muted, still 30 to 40 seconds", async () => {
+      await shot(me.id, { mediaType: "VIDEO", musicNote: "pop song", mediaPath: "v.mp4", durationSec: 20 });
+      await shot(me.id, { mediaType: "VIDEO", mediaPath: "v2.mp4", durationSec: 9 });
+      for (let i = 0; i < 6; i++) await shot(me.id);
       const { shots, plan } = await reelShots(me, m.code);
       assert.ok(shots.every((s) => s.contributorId === me.id));
-      assert.ok(shots.some((s) => s.mediaType === "VIDEO"));
+      assert.equal(shots.filter((s) => s.mediaType === "VIDEO").length, 2);
       assert.ok(shots.filter((s) => s.musicNote).every((s) => s.muteOriginal));
       const length = 4.4 + plan.reduce((a, b) => a + b, 0) - 0.45 * (plan.length + 1);
-      assert.ok(length >= REEL_MIN_SECONDS, `length ${length}`);
+      assert.ok(length >= REEL_MIN_SECONDS && length <= REEL_MAX_SECONDS, `length ${length}`);
     });
     await check("a public reel shows; not once a shot in it is hidden", async () => {
       const mine = await db.angle.findMany({ where: { momentId: m.id, contributorId: me.id }, take: 2, select: { id: true } });
