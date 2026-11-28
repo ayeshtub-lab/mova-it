@@ -14,7 +14,8 @@ export type StatusReelLabels = {
   save: string; // «⬇️ احفظ»
   page: string; // «🔗 صفحة الحالة (بتبين بصفحتك وبجوجل)»
   failed: string;
-  tooFew: string;
+  noVideo: string;
+  tooShort: string;
   busy: string; // rate limited
 };
 
@@ -38,7 +39,7 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
       const res = await fetch(`/api/moments/${code}/reel`, { method: "POST" });
       const d = (await res.json().catch(() => ({}))) as { url?: string; line?: string; page?: string | null; error?: string };
       if (!res.ok || !d.url) {
-        setProblem(res.status === 429 ? labels.busy : d.error === "too_few" ? labels.tooFew : labels.failed);
+        setProblem(res.status === 429 ? labels.busy : d.error === "no_video" ? labels.noVideo : d.error === "too_short" ? labels.tooShort : labels.failed);
         setState("failed");
         return;
       }

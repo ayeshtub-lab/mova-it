@@ -7,7 +7,6 @@ import type { User } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { SOUNDS, type Sound } from "@/lib/sounds";
 import { blobExists, viewUrl } from "@/server/media";
-import { bestShots } from "@/server/montage";
 import { buildMontageVideo } from "@/server/montage/render";
 import { callGemini, screeningEnabled } from "@/server/screening";
 import { ffmpeg } from "@/server/ffmpeg";
@@ -24,13 +23,10 @@ import { videoTestTopic } from "@/lib/video-test";
 // button, the videos are private files never listed or indexed, and its GA events have names of
 // their own («reel_*», not «video_download»).
 
-export const REEL_MAX_SHOTS = 6;
-export const REEL_MIN_SHOTS = 2;
-const REEL_SECONDS = 30; // shorter than a film's 40: a status is watched in a breath
-const STYLE = "reel-1";
+const STYLE = "reel-2";
 
 export class ReelError extends Error {
-  constructor(public code: "not_found" | "too_few" | "failed") {
+  constructor(public code: "not_found" | "no_video" | "too_short" | "failed") {
     super(code);
   }
 }
@@ -72,9 +68,19 @@ Answer only JSON: {"sound":"<key>","line":"<the line>"}`;
   }
 }
 
-// The member's own shots in the moment, ready and public-checked, at most six: the ones with a story
-// first (his idea, 28/11 — their words go on the reel's page and help it be found), then the best of
-// the rest; in the order they were taken. Never one of the «🎬 فيديو للحالة» test's videos.
+// What sets a reel apart from a moment's usual film (his call, 28/11): it is made of the member's
+// VIDEO clips (at least one), each playing long, and it lasts at least 40 seconds — never less.
+// Photos only fill in around the clips. The shots with a story come first (their words go on the
+// reel's page — his idea). Never one of the «🎬 فيديو للحالة» test's videos.
+export const REEL_MIN_SECONDS = 40;
+const REEL_TARGET = 45; // stop adding shots once past this
+const CLIP_MAX = 15; // a clip plays up to this long
+const PHOTO_SECONDS = 4;
+const PHOTO_MAX = 6; // photos stretch up to this when the clips are short
+const CARDS = 1.8 + 2.6; // the opening and closing cards (render.ts)
+const T = 0.45; // each transition overlaps two shots
+const reelLength = (seconds: number[]) => CARDS + seconds.reduce((a, b) => a + b, 0) - T * (seconds.length + 1);
+
 export async function reelShots(user: User, code: string) {
   const moment = await db.moment.findUnique({ where: { code: code.toUpperCase() }, select: { id: true, code: true, title: true, kind: true, status: true, inbox: true, visibility: true } });
   if (!moment || moment.status !== "ACTIVE" || moment.inbox) throw new ReelError("not_found");
@@ -85,27 +91,44 @@ export async function reelShots(user: User, code: string) {
       include: { contributor: { select: { displayName: true } } },
     })
   ).filter((s) => !videoTestTopic(s.id));
-  if (shots.length < REEL_MIN_SHOTS) throw new ReelError("too_few");
-  const told = shots.filter((s) => s.note?.trim());
-  const first = await bestShots(told, REEL_MAX_SHOTS, REEL_SECONDS);
-  const rest = first.length < REEL_MAX_SHOTS ? await bestShots(shots.filter((s) => !first.includes(s)), REEL_MAX_SHOTS - first.length, REEL_SECONDS) : [];
-  const chosen = shots.filter((s) => first.includes(s) || rest.includes(s));
+  const told = (s: (typeof shots)[number]) => (s.note?.trim() ? 1 : 0);
+  const videos = shots.filter((s) => s.mediaType === "VIDEO").sort((a, b) => told(b) - told(a) || (b.durationSec ?? 0) - (a.durationSec ?? 0));
+  if (!videos.length) throw new ReelError("no_video");
+  const photos = shots.filter((s) => s.mediaType !== "VIDEO").sort((a, b) => told(b) - told(a));
+  const clip = (s: (typeof shots)[number]) => Math.max(2, Math.min(CLIP_MAX, s.durationSec ?? 6));
+  // Clips first, then photos, until the reel passes the target.
+  const chosen: (typeof shots)[number][] = [];
+  for (const s of [...videos, ...photos]) {
+    if (chosen.length >= 14 || reelLength(chosen.map((c) => (c.mediaType === "VIDEO" ? clip(c) : PHOTO_SECONDS))) >= REEL_TARGET) break;
+    chosen.push(s);
+  }
+  // In the order they were taken; photos stretch (up to PHOTO_MAX) if the clips are short.
+  const ordered = shots.filter((s) => chosen.includes(s));
+  let photo = PHOTO_SECONDS;
+  const plan = () => ordered.map((s) => (s.mediaType === "VIDEO" ? clip(s) : photo));
+  while (reelLength(plan()) < REEL_MIN_SECONDS && photo < PHOTO_MAX && ordered.some((s) => s.mediaType !== "VIDEO")) photo += 0.5;
+  if (reelLength(plan()) < REEL_MIN_SECONDS) throw new ReelError("too_short");
   // A video whose own sound is a song (heard at upload, src/server/screening.ts) never carries it.
-  return { moment, shots: chosen.map((s) => ({ ...s, muteOriginal: s.muteOriginal || !!s.musicNote })) };
+  return { moment, shots: ordered.map((s) => ({ ...s, muteOriginal: s.muteOriginal || !!s.musicNote })), plan: plan() };
 }
 
 // Whether this member may make one here (the moment page shows the button only then).
+// (The same count as reelShots, quickly: at least one clip, and enough clips and photos for 40 s.)
 export async function canReel(userId: string, momentId: string) {
-  return (await db.angle.count({ where: { momentId, contributorId: userId, status: "READY", screening: "allowed" } })) >= REEL_MIN_SHOTS;
+  const own = await db.angle.findMany({ where: { momentId, contributorId: userId, status: "READY", screening: "allowed" }, select: { id: true, mediaType: true, durationSec: true }, take: 60 });
+  const usable = own.filter((s) => !videoTestTopic(s.id));
+  if (!usable.some((s) => s.mediaType === "VIDEO")) return false;
+  const seconds = usable.slice(0, 14).map((s) => (s.mediaType === "VIDEO" ? Math.max(2, Math.min(CLIP_MAX, s.durationSec ?? 6)) : PHOTO_MAX));
+  return reelLength(seconds) >= REEL_MIN_SECONDS;
 }
 
 // Makes (or finds, when the same shots and sound were made into one already) the member's status
 // video. From a public moment it is public at once: its own page /r/ID and the video sitemap.
 // Answers a short-lived link to the file, its line, and its page when public.
 export async function makeReel(user: User, code: string, host: string) {
-  const { moment, shots } = await reelShots(user, code);
+  const { moment, shots, plan } = await reelShots(user, code);
   const idea = await reelIdea(moment.title, shots);
-  const key = createHash("sha256").update(JSON.stringify([STYLE, shots.map((s) => [s.id, s.filter, s.muteOriginal]), idea.sound.key])).digest("hex").slice(0, 24);
+  const key = createHash("sha256").update(JSON.stringify([STYLE, shots.map((s) => [s.id, s.filter, s.muteOriginal]), plan, idea.sound.key])).digest("hex").slice(0, 24);
   const isPublic = moment.visibility === "PUBLIC";
   const found = await db.reel.findUnique({ where: { key } });
   if (found && (await blobExists(found.videoPath))) return { url: await viewUrl(found.videoPath), line: found.line, page: found.public ? `/r/${found.id}` : null, made: false };
@@ -114,7 +137,7 @@ export async function makeReel(user: User, code: string, host: string) {
   const dir = await mkdtemp(join(tmpdir(), "zawmo-reel-"));
   try {
     const { output, total } = await buildMontageVideo(
-      { moment: { id: moment.id, code: moment.code, title: idea.line, kind: moment.kind }, angles: shots, participants: 1, soundKey: idea.sound.key, siteHost: host, kicker: "✨", stopAt: Date.now() + 4 * 60_000 },
+      { moment: { id: moment.id, code: moment.code, title: idea.line, kind: moment.kind }, angles: shots, participants: 1, soundKey: idea.sound.key, siteHost: host, kicker: "✨", plan, stopAt: Date.now() + 4 * 60_000 },
       dir,
     );
     await put(path, await readFile(output), { access: "private", contentType: "video/mp4", addRandomSuffix: false, allowOverwrite: true });

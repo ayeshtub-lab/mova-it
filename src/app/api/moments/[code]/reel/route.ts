@@ -17,6 +17,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     return NextResponse.json(await makeReel(user, (await params).code, host));
   } catch (error) {
     if (!(error instanceof ReelError)) throw error;
-    return NextResponse.json({ error: error.code }, { status: error.code === "not_found" ? 404 : error.code === "too_few" ? 400 : 503 });
+    return NextResponse.json({ error: error.code }, { status: error.code === "not_found" ? 404 : error.code === "no_video" || error.code === "too_short" ? 400 : 503 });
   }
 }
