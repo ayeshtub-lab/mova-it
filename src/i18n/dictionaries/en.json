@@ -862,6 +862,7 @@
     "failed": "Couldn't prepare the video — try again.",
     "photoWorking": "⏳ Turning the photo and its sound into a video… tap share again in a moment"
   },
+  "reel": {"title": "✨ One-tap status", "hint": "We make a ready status video from your photos in this moment: the best ones, a fitting sound from Zawmo's library and a short line.", "make": "✨ Make me a status video", "working": "Making your status video…", "workingSub": "Picking your best shots and a fitting sound, about a minute", "ready": "✓ Ready", "share": "📲 Post as status", "save": "⬇️ Save", "failed": "That didn't work now, try again in a bit.", "tooFew": "You need at least two of your own photos in this moment.", "busy": "You made many videos this hour, try again later."},
   "editShot": {
     "note": "Tell us about your photo",
     "noteIdeas": "💡 What to write?", "noteQuestions": ["📍 A place: what's its story? How do you get there? When is it best?", "🍲 Food: what's in it? Who taught you? For which occasion?", "🧶 Handmade: how is it made? How long does it take? What makes it special?", "🌿 Nature: what plant or bird is it? In which season?", "✍️ Write in your own words, from your own experience — not copied from the internet"], "noteHint": "Optional: what happened, where, or what you make if this is your work. Shown under the photo and helps people find it on Google. No phone numbers or links.",
