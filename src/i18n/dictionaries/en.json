@@ -485,7 +485,7 @@
     "messages": "Messages",
     "liked": "{name} liked your shot ❤️",
     "commentLiked": "{name} liked your comment ❤️",
-    "news": {"1": "🎤 New on Zawmo: you can now tell your photo's story by talking instead of typing, and we write it down for you. Your voice isn't heard or kept, only the words show under the photo. Try it from «✏️ Edit» then «Tell us about your photo». A story of 25+ words in a public moment earns you 20 points ⭐", "2": "✨ New on Zawmo: «One-tap status»! Open any moment where you have two or more photos and tap «✨ Make me a status video»: Zawmo makes a ready video from your best shots with a fitting sound. And the sound library has a new list, «💎 Gems»: reflections, duaas and golden words for your photos."},
+    "news": {"1": "🎤 New on Zawmo: you can now tell your photo's story by talking instead of typing, and we write it down for you. Your voice isn't heard or kept, only the words show under the photo. Try it from «✏️ Edit» then «Tell us about your photo». A story of 25+ words in a public moment earns you 20 points ⭐", "2": "🎬 New on Zawmo: make a short video from your photos in one tap! Open any moment where you have two or more photos and tap «✨ Make my video». Zawmo picks your best photos, adds a lovely sound, and gives you a ready video to post as your WhatsApp status or send to family and friends. And the sounds have a new list, «💎 Gems»: reflections and duaas for your photos."},
     "musicRights": "🎵 Your video has music or lyrics that appear to be copyrighted. Pick a sound from Zawmo's library within 48 hours, or we'll pick a fitting one for it. Thank you for understanding 🤍",
     "momentsTidied": "🗂️ We tidied your photos and moments on Zawmo: each photo is now in the moment of its topic, all still yours. Find your moments on your profile — and here are {n} welcome points 🎁",
     "termsUpdated": "📝 We updated the terms: visitors may now download your public photos for a status or story, with Zawmo's mark on them. Don't want that for a photo? Make it «friends» or delete it.",
@@ -863,7 +863,7 @@
     "failed": "Couldn't prepare the video — try again.",
     "photoWorking": "⏳ Turning the photo and its sound into a video… tap share again in a moment"
   },
-  "reel": {"title": "✨ One-tap status", "hint": "We make a ready status video from your photos in this moment: the best ones, a fitting sound from Zawmo's library and a short line.", "make": "✨ Make me a status video", "working": "Making your status video…", "workingSub": "Picking your best shots and a fitting sound, about a minute", "ready": "✓ Ready", "share": "📲 Post as status", "save": "⬇️ Save", "failed": "That didn't work now, try again in a bit.", "tooFew": "You need at least two of your own photos in this moment.", "busy": "You made many videos this hour, try again later.", "page": "🔗 Its page: on your profile and on Google"},
+  "reel": {"title": "🎬 A video from your photos", "hint": "One tap and we make a short video from your photos in this moment: the best ones with a lovely sound, ready for your WhatsApp status or to send.", "make": "✨ Make my video", "working": "Making your status video…", "workingSub": "Picking your best shots and a fitting sound, about a minute", "ready": "✓ Ready", "share": "📲 Post as status or send", "save": "⬇️ Save", "failed": "That didn't work now, try again in a bit.", "tooFew": "You need at least two of your own photos in this moment.", "busy": "You made many videos this hour, try again later.", "page": "🔗 Its page: on your profile and on Google"},
   "editShot": {
     "note": "Tell us about your photo",
     "noteIdeas": "💡 What to write?", "noteQuestions": ["📍 A place: what's its story? How do you get there? When is it best?", "🍲 Food: what's in it? Who taught you? For which occasion?", "🧶 Handmade: how is it made? How long does it take? What makes it special?", "🌿 Nature: what plant or bird is it? In which season?", "✍️ Write in your own words, from your own experience — not copied from the internet"], "noteHint": "Optional: what happened, where, or what you make if this is your work. Shown under the photo and helps people find it on Google. No phone numbers or links.",
@@ -921,7 +921,7 @@
     "comment": "💬 {name} commented on your shot",
     "commentLike": "❤️ {name} liked your comment",
     "musicRights": "🎵 Your video has copyrighted music",
-    "news": {"1": {"title": "🎤 New: tell your photo's story by voice", "body": "We write it down; your voice isn't heard or kept. A 25-word story = 20 points ⭐"}, "2": {"title": "✨ New: a status video in one tap", "body": "From your photos in any moment, with a fitting sound. Plus a new «💎 Gems» list of sounds"}},
+    "news": {"1": {"title": "🎤 New: tell your photo's story by voice", "body": "We write it down; your voice isn't heard or kept. A 25-word story = 20 points ⭐"}, "2": {"title": "🎬 A video from your photos in one tap", "body": "Zawmo picks your best photos and adds a sound: a video ready for your status. Plus a new «💎 Gems» list of sounds"}},
     "musicRightsBody": "Pick a sound from Zawmo's library within 48 hours, or we'll pick a fitting one. Thank you 🤍",
     "momentsTidied": "🗂️ We tidied your moments on Zawmo",
     "momentsTidiedBody": "Each photo is now in the moment of its topic, all still yours — plus welcome points 🎁 Tap to see your moments.",
