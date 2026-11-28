@@ -36,6 +36,35 @@ export const MOMENT_REDIRECTS: [string, string][] = [
   ["MR62EU", "APSCEJ"], // غروب بين الجبال
   ["GD2V3S", "7JJG5F"], // هدوء قمة الجبل
   ["YBVEJ6", "22XDAK"], // لحظة جديدة
+  // 28/11 (his «انشر التجميع»): small same-subject moments of one member merged into their main one.
+  ["4QZB7R", "59T4CU"],
+  ["7ACXUK", "WMS769"],
+  ["72XF9A", "KVETXB"],
+  ["8VFV3Z", "EXV8KC"],
+  ["ZM9U3H", "EXV8KC"],
+  ["5CYN37", "EXV8KC"],
+  ["XQYKEG", "3WY9YN"],
+  ["DCY8R9", "BPUA5K"],
+  ["T4VPKM", "BPUA5K"],
+  ["NJZFE3", "BPUA5K"],
+  ["UYHGHJ", "MPDKFR"],
+  ["WG9D4P", "WHFRCC"],
+  ["HXEH9B", "WHFRCC"],
+  ["U2GBCW", "XR2BQQ"],
+  ["AZUKMT", "XR2BQQ"],
+  ["NEB88P", "XR2BQQ"],
+  ["33WKHU", "6J85FU"],
+  ["YV9CAK", "ZS3667"],
+  ["NF3FJG", "ZS3667"],
+  ["2ZTYNV", "2Q457U"],
+  ["QSU2W7", "NAY2UJ"],
+  ["JRY2FH", "NAY2UJ"],
+  ["T756HJ", "6HXR4Y"],
+  ["SQVMA7", "QA6X5J"],
+  ["M2KXJA", "QA9ZPH"],
+  ["G5U4JN", "JUYEXA"],
+  ["HADW2C", "T4HDU7"],
+  ["V4X3P4", "QTFVK7"],
 ];
 
 // For next.config.ts: the moment, its shots, films and QR page, in Arabic and English.
