@@ -417,7 +417,9 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
   const bedShot = { id: moment.id, scene: mostCommon(ordered.map((a) => a.scene)), aiText: (silentPhotos.length ? silentPhotos : ordered).map((a) => a.aiText ?? "").join(" ") };
   const picker = fill && !soundKey && !story ? await fillPicker(SOLEMN_WORDS.test(moment.title)) : null;
   // (Seeded by the part's own first shot too, so each part of a moment has its own sound.)
-  const partSound = picker ? await picker(bedShot, moment.title, null, `${moment.id}:${ordered[0]?.id ?? ""}`) : null;
+  // (About how long the film runs, so a verse or spoken words don't outlast it by much.)
+  const estimate = plan ? plan.reduce((a, b) => a + b, 0) + (cards ? INTRO_SECONDS + OUTRO_SECONDS : 0) - TRANSITION * (plan.length + 1) : undefined;
+  const partSound = picker ? await picker(bedShot, moment.title, null, `${moment.id}:${ordered[0]?.id ?? ""}`, estimate) : null;
   const times = shotTimes(ordered.filter((a) => a.mediaType !== "VIDEO").length, ordered.filter((a) => a.mediaType === "VIDEO").length, story, filmLimit(soundKey));
   const pieces: string[] = [];
   let made = 0;
@@ -524,7 +526,10 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
   const underAll = !!bedAll || !!partSound;
   const auto = !chosen && (!shotSounds || underAll);
   const sound = chosen ?? partSound ?? (auto ? soundByKey(SOLEMN_WORDS.test(moment.title) ? AUTO_SOUND_SOLEMN : AUTO_SOUND) : null);
-  const quranHold = sound && isQuran(sound);
+  // A verse — and spoken words Zawmo chose itself (a part's sound, a reel's: a duaa, wisdom,
+  // «💎 روائع») — plays once, whole: never cut, never looped; the last frame holds until it ends.
+  const once = !!sound && (isQuran(sound) || ((!!partSound || !!reel) && ["spiritual", "wisdom", "rawaei"].includes(sound.cat)));
+  const quranHold = once;
   const joined = joinGraph(film.durations, t, film.kinds, quranHold ? "vc" : "v");
   let total = joined.total;
   let graph = joined.graph;
@@ -532,7 +537,7 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
   const soundInput: string[] = [];
   const soundPath = sound ? await soundAt(sound) : null;
   if (sound && soundPath) {
-    if (isQuran(sound)) {
+    if (once) {
       // Once, untouched; hold the last frame until the verse ends, plus a short breath.
       soundInput.push("-i", soundPath);
       const hold = Math.max(0, sound.seconds + 0.8 - total);

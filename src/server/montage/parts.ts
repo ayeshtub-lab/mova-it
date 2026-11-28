@@ -44,7 +44,9 @@ const STALE_MS = 15 * 60 * 1000;
 // "fill-1": each silent photo with a sound of its own (2026-10-15), not one sound under them all.
 // "one-sound-1": back to ONE sound under the whole part, chosen for its pictures (and calm music
 // when they say nothing — never frogs under sweets), and the part's own cover (2026-10-23).
-const PART_STYLE = "one-sound-1";
+// "gemini-sound-1" (2026-11-28, his «اختيار الأصوات غير موفق»): the sound chosen by Gemini from the
+// whole library for what the pictures show — every part made again with it, one per cron run.
+const PART_STYLE = "gemini-sound-1";
 // A part is six shots at least (his call, 2026-10-23 — first «never one shot alone», the same video
 // twice; then «never under six»): a moment's film is the moment from many sides. So a video goes
 // into a part as a short clip — VIDEO_CLIP seconds, up to VIDEO_CLIP_MAX when the part needs filling

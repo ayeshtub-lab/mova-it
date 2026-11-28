@@ -20,8 +20,12 @@ import { callGemini, screeningEnabled } from "@/server/screening";
 // «ونزّلنا من السماء ماءً»…), never as the fallback. A verse plays once, untouched (render.ts), so only
 // verses short enough not to hold a film's last frame for long. (The people's wise words stay out:
 // a spoken line of a few seconds would loop over and over under the whole part.)
-const LISTS = ["calm", "daf", "nature", "occasions", "nasheed", "quran"] as const;
-const ONLY_WHEN_FITTING = new Set(["occasions", "nasheed", "quran"]);
+// (2026-11-28, his «من كل مكتبة زاومو»: also remembrance and duaas, wisdom, «💎 روائع» and the warm
+// ones — spoken words heard once, whole (render.ts), so only pieces of 25–40 seconds.)
+const LISTS = ["calm", "daf", "nature", "occasions", "nasheed", "quran", "spiritual", "wisdom", "rawaei", "warm"] as const;
+const ONLY_WHEN_FITTING = new Set(["occasions", "nasheed", "quran", "spiritual", "wisdom", "rawaei"]);
+const SPOKEN = new Set(["spiritual", "wisdom", "rawaei"]);
+const SPOKEN_SHORTEST = 25;
 // Too short to carry a part (a zaghrouta of 6 seconds).
 const SHORTEST = 12;
 const LONGEST_VERSE = 40;
@@ -82,12 +86,14 @@ function hash(text: string) {
 // The pool, once per film: the library's lists, and the members' sounds a curator put in them.
 export async function fillPicker(solemn: boolean) {
   const curated = await db.userSound
-    .findMany({ where: { status: "public", shared: true, category: { in: [...LISTS] }, path: { not: null } }, select: { key: true, name: true, category: true } })
+    .findMany({ where: { status: "public", shared: true, category: { in: [...LISTS] }, path: { not: null } }, select: { key: true, name: true, category: true, seconds: true } })
     .catch(() => []);
   const pool: Candidate[] = [
     ...SOUNDS.filter((s) => (LISTS as readonly string[]).includes(s.cat) && s.seconds >= SHORTEST && (s.cat !== "quran" || s.seconds <= LONGEST_VERSE)).map((s) => ({ key: s.key, cat: s.cat, words: `${s.ar} ${s.en}`, seconds: s.seconds })),
-    ...curated.map((s) => ({ key: s.key, cat: s.category!, words: s.name })),
-  ].filter((s) => !NEVER.test(s.words) && !HEARD_INSECTS.has(s.key) && (!solemn || s.cat === "nature" || s.cat === "quran"));
+    ...curated.map((s) => ({ key: s.key, cat: s.category!, words: s.name, seconds: s.seconds })),
+  ]
+    .filter((s) => !SPOKEN.has(s.cat) || ((s.seconds ?? 0) >= SPOKEN_SHORTEST && (s.seconds ?? 0) <= LONGEST_VERSE))
+    .filter((s) => !NEVER.test(s.words) && !HEARD_INSECTS.has(s.key) && (!solemn || s.cat === "nature" || s.cat === "quran" || SPOKEN.has(s.cat)));
   const used = new Set<string>();
 
   // (2026-11-28, his «اختيار الأصوات غير موفق»: «سفرة العيلة العامرة» — food and sweets — got
@@ -106,6 +112,7 @@ Choose the ONE sound from the list that fits these pictures BEST, as a thoughtfu
 - food, sweets, coffee, a table, home, family: a calm warm melody (oud, guitar, a cozy tune) — never fire, fireworks, water, birds or weather sounds;
 - the sea: waves and gulls; a garden, flowers, trees: birds or a breeze; rain: rain; a fire or a barbecue only if a fire is clearly in the pictures;
 - a wedding or celebration: the daf; a verse of the Quran only when the pictures are about nature, the sky, the sea, faith or a mosque, and the verse speaks of it — never for food, parties or jokes;
+- a duaa, remembrance, wise or warm spoken words («rawaei», «wisdom», «spiritual») for a quiet, tender or reflective moment (a mother, prayer, the sky at dusk, a memory) whose words fit the pictures — never for food, parties or jokes;
 - prefer one not already used in this film.
 
 THE SOUNDS:
@@ -128,10 +135,12 @@ Answer only JSON: {"key":"<one key from the list>"}`;
   // `seed`: what varies the choice between equally fitting sounds. A part passes its moment and
   // its number, so the parts of one moment don't all get the same sound (before 2026-11-16 the
   // seed was the moment alone: one sound under every part of it).
-  return async function pick(shot: { id: string; scene: string | null; aiText: string | null }, momentTitle: string, last: string | null, seed = shot.id): Promise<Sound | null> {
+  // `length`: about how long the film is — a verse or spoken words longer than it by more than a few
+  // seconds would hold its last frame too long, so they are left out then.
+  return async function pick(shot: { id: string; scene: string | null; aiText: string | null }, momentTitle: string, last: string | null, seed = shot.id, length?: number): Promise<Sound | null> {
     const text = `${SCENE_WORDS[shot.scene ?? ""] ?? ""} ${shot.aiText ?? ""} ${momentTitle}`;
     const rainy = /مطر|شتاء|شتا/.test(text) || shot.scene === "rain";
-    const open = pool.filter((s) => s.key !== last && (rainy || !WEATHER.test(s.words)));
+    const open = pool.filter((s) => s.key !== last && (rainy || !WEATHER.test(s.words)) && (!length || !(s.cat === "quran" || SPOKEN.has(s.cat)) || (s.seconds ?? 0) <= length + 4));
     const asked = await ask(text, momentTitle, open);
     if (asked) {
       used.add(asked.key);
