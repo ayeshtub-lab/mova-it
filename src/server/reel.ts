@@ -31,10 +31,24 @@ export class ReelError extends Error {
   }
 }
 
-// Sounds Zawmo may choose: calm, nature, warm, a daf, occasions, nasheeds without music — never the
-// Quran (a verse is the member's own choice), nor the funny ones or people's own.
-const CHOICES = SOUNDS.filter((s) => ["nature", "calm", "warm", "daf", "occasions", "spiritual", "nasheed"].includes(s.cat));
+// Sounds Gemini may choose (his call, 28/11: «من مكتبة زاومو كلها»): the whole library — Quran,
+// nasheeds, remembrance, wisdom, «💎 روائع», nature, calm music, daf, occasions — and the members'
+// sounds a curator put in a list; not the funny ones, nor a member's sound left only «من الناس».
+// A verse or spoken words are heard whole, once (never cut, never looped): offered only when they
+// fit a reel (30–40 s), and the reel is then made exactly as long as them (fitPlan).
+type Choice = { key: string; cat: string; name: string; seconds: number };
+const WHOLE = new Set(["quran", "spiritual", "wisdom", "rawaei"]);
+const LOOPABLE = SOUNDS.filter((s) => !["funny", "people"].includes(s.cat) && !WHOLE.has(s.cat));
 const BY_SCENE: Record<string, string> = { rain: "n07", nature: "n02", sky: "n02", sunset: "n02", sea: "n02", wedding: "d01", celebration: "d01" };
+
+async function choices(): Promise<Choice[]> {
+  const curated = await db.userSound.findMany({ where: { status: "public", shared: true, category: { not: null }, path: { not: null } }, select: { key: true, name: true, seconds: true, category: true } });
+  const all: Choice[] = [
+    ...SOUNDS.filter((s) => !["funny", "people"].includes(s.cat)).map((s) => ({ key: s.key, cat: s.cat, name: s.en, seconds: s.seconds })),
+    ...curated.map((c) => ({ key: c.key, cat: c.category!, name: c.name, seconds: c.seconds })),
+  ];
+  return all.filter((c) => !WHOLE.has(c.cat) || (c.seconds >= REEL_MIN_SECONDS - 1 && c.seconds <= REEL_MAX_SECONDS));
+}
 
 type Shot = { aiTitle: string | null; aiText: string | null; scene: string | null };
 
@@ -42,19 +56,22 @@ const lineOk = (s: unknown) => (typeof s === "string" ? s.replace(/[«»"<>]/g, 
 
 // The sound and the opening line, from what the shots show. Falls back to a calm sound by scene and
 // the moment's own name.
-export async function reelIdea(title: string, shots: Shot[]): Promise<{ sound: Sound; line: string }> {
+export async function reelIdea(title: string, shots: Shot[]): Promise<{ sound: Choice; line: string }> {
   const scene = shots.map((s) => s.scene).find((s) => s && s !== "other") ?? "other";
-  const fallback = { sound: CHOICES.find((s) => s.key === BY_SCENE[scene]) ?? CHOICES.find((s) => s.cat === "calm") ?? CHOICES[0], line: title.slice(0, 40) };
+  const loop = (key?: string) => LOOPABLE.find((s) => s.key === key) ?? LOOPABLE.find((s) => s.cat === "calm") ?? LOOPABLE[0];
+  const asChoice = (s: Sound): Choice => ({ key: s.key, cat: s.cat, name: s.en, seconds: s.seconds });
+  const fallback = { sound: asChoice(loop(BY_SCENE[scene])), line: title.slice(0, 40) };
   if (!screeningEnabled()) return fallback;
+  const list = await choices();
   const text = `A member of Zawmo (a family photo app, Arab and Muslim families) is making a short WhatsApp status video from their own photos and videos of the album «${title.replace(/[«»"]/g, "")}».
 
 WHAT THE SHOTS SHOW:
 ${shots.map((s, i) => `${i + 1}. ${(s.aiTitle ?? "").replace(/"""/g, "")}`).join("\n")}
 
-1) Choose the ONE sound from Zawmo's library that fits best (calm melody for coffee or a quiet home, nature for nature, rain for rain, a daf for a wedding or celebration):
-${CHOICES.map((s) => `${s.key}: ${s.en} (${s.cat})`).join("\n")}
+1) Choose the ONE sound from Zawmo's WHOLE library that fits these shots best. Every kind is welcome: a Quran verse, a duaa or remembrance, wise or warm spoken words («rawaei»), a nasheed, nature sounds, a calm melody, a daf. Match the mood: a verse or a duaa for something solemn, peaceful or about faith, the sky or nature; spoken reflections for a quiet moment; birds or rain for nature; a calm melody for coffee or home; a daf for a wedding or celebration. Never a Quran verse for food, jokes or parties.
+${list.map((c) => `${c.key}: ${c.name} (${c.cat}, ${Math.round(c.seconds)} s)`).join("\n")}
 
-2) Write ONE short warm line in Levantine Arabic for the opening card, 2 to 6 words, like a status caption (e.g. «صباح القهوة والورد», «ريحة الشتا»). No names, no hashtags, no emojis, nothing religious unless the shots are about it.
+2) Write ONE short warm line in Levantine Arabic for the opening card, 2 to 6 words, like a status caption (e.g. «صباح القهوة والورد», «ريحة الشتا»). No names, no hashtags, no emojis.
 
 Answer only JSON: {"sound":"<key>","line":"<the line>"}`;
   try {
@@ -62,10 +79,29 @@ Answer only JSON: {"sound":"<key>","line":"<the line>"}`;
     if (!res.ok) return fallback;
     const body = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
     const idea = JSON.parse(body?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "{}") as { sound?: unknown; line?: unknown };
-    return { sound: CHOICES.find((s) => s.key === idea.sound) ?? fallback.sound, line: lineOk(idea.line) || fallback.line };
+    return { sound: list.find((c) => c.key === idea.sound) ?? fallback.sound, line: lineOk(idea.line) || fallback.line };
   } catch {
     return fallback;
   }
+}
+
+// A verse or spoken words chosen: the reel is made as long as they are (a breath after a verse),
+// photos (2–8 s) and then clips (2 s up to their own length) made longer or shorter. Null when the
+// shots can't be stretched or squeezed that far.
+export function fitPlan(shots: { mediaType: string; durationSec: number | null }[], plan: number[], target: number) {
+  const out = [...plan];
+  const max = shots.map((s) => (s.mediaType === "VIDEO" ? Math.max(2, s.durationSec ?? 6) : 8));
+  for (let step = 0; step < 2000; step++) {
+    const diff = target - reelLength(out);
+    if (Math.abs(diff) <= 0.3) return out.map((x) => Math.round(x * 100) / 100);
+    const grow = diff > 0;
+    // Photos first, then clips: the one with the most room moves by a tenth of a second.
+    const order = out.map((_, i) => i).sort((i, j) => Number(shots[i].mediaType === "VIDEO") - Number(shots[j].mediaType === "VIDEO"));
+    const i = order.find((k) => (grow ? out[k] < max[k] : out[k] > 2));
+    if (i === undefined) return null;
+    out[i] = grow ? Math.min(max[i], out[i] + 0.1) : Math.max(2, out[i] - 0.1);
+  }
+  return null;
 }
 
 // What sets a reel apart from a moment's usual film (his call, 28/11): the member's own VIDEO clips go
@@ -128,8 +164,15 @@ export async function canReel(userId: string, momentId: string) {
 // video. From a public moment it is public at once: its own page /r/ID and the video sitemap.
 // Answers a short-lived link to the file, its line, and its page when public.
 export async function makeReel(user: User, code: string, host: string) {
-  const { moment, shots, plan } = await reelShots(user, code);
+  const { moment, shots, plan: planned } = await reelShots(user, code);
   const idea = await reelIdea(moment.title, shots);
+  let plan = planned;
+  if (WHOLE.has(idea.sound.cat)) {
+    // (A verse: a breath after it — the film holds its last frame; spoken words: just their length.)
+    const fitted = fitPlan(shots, planned, Math.min(REEL_MAX_SECONDS, idea.sound.seconds + (idea.sound.cat === "quran" ? 0.8 : 0.2)));
+    if (fitted) plan = fitted;
+    else idea.sound = { key: "m01", cat: "calm", name: "calm", seconds: 30 };
+  }
   const key = createHash("sha256").update(JSON.stringify([STYLE, shots.map((s) => [s.id, s.filter, s.muteOriginal]), plan, idea.sound.key])).digest("hex").slice(0, 24);
   const isPublic = moment.visibility === "PUBLIC";
   const found = await db.reel.findUnique({ where: { key } });
