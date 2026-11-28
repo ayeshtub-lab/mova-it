@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { soundByKey, SOUNDS, type Sound } from "@/lib/sounds";
 import { resolveSound } from "@/server/sound-resolve";
+import { callGemini, screeningEnabled } from "@/server/screening";
 
 // «أجزاء»: the ONE sound under a part's silent photos (src/server/montage/render.ts, his call
 // 2026-10-23: a sound per photo made a choppy medley, and once the fitting ones were used the
@@ -89,6 +90,39 @@ export async function fillPicker(solemn: boolean) {
   ].filter((s) => !NEVER.test(s.words) && !HEARD_INSECTS.has(s.key) && (!solemn || s.cat === "nature" || s.cat === "quran"));
   const used = new Set<string>();
 
+  // (2026-11-28, his «اختيار الأصوات غير موفق»: «سفرة العيلة العامرة» — food and sweets — got
+  // fireworks and a stream: the word lists matched parts of words («مشوي» has «شوي», a fire).)
+  // Gemini now chooses from the pool, reading what the pictures show; the word lists stay only
+  // when Gemini can't answer.
+  async function ask(text: string, momentTitle: string, open: Candidate[]): Promise<Candidate | null> {
+    if (!screeningEnabled() || !open.length) return null;
+    const list = open.map((s) => `${s.key}: ${s.words} (${s.cat}${s.seconds ? `, ${Math.round(s.seconds)} s` : ""})${used.has(s.key) ? " [already used in this film]" : ""}`).join("\n");
+    const prompt = `A short film on Zawmo (a family photo app, Arab and Muslim families) is made from these pictures of the album «${momentTitle.replace(/[«»"]/g, "")}».
+
+WHAT THE PICTURES SHOW:
+${text.replace(/#\S+/g, "").replace(/"""/g, "").slice(0, 1800)}
+
+Choose the ONE sound from the list that fits these pictures BEST, as a thoughtful film editor would:
+- food, sweets, coffee, a table, home, family: a calm warm melody (oud, guitar, a cozy tune) — never fire, fireworks, water, birds or weather sounds;
+- the sea: waves and gulls; a garden, flowers, trees: birds or a breeze; rain: rain; a fire or a barbecue only if a fire is clearly in the pictures;
+- a wedding or celebration: the daf; a verse of the Quran only when the pictures are about nature, the sky, the sea, faith or a mosque, and the verse speaks of it — never for food, parties or jokes;
+- prefer one not already used in this film.
+
+THE SOUNDS:
+${list}
+
+Answer only JSON: {"key":"<one key from the list>"}`;
+    try {
+      const res = await callGemini({ purpose: "film-sound", body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "low" } } }) });
+      if (!res.ok) return null;
+      const body = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
+      const key = (JSON.parse(body?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "{}") as { key?: unknown }).key;
+      return open.find((s) => s.key === key) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   // The sound for one silent photo: the best fit for its words; else a calm one (a feast or a
   // wedding: the daf too). `last`: the sound just before it, never repeated back to back.
   // `seed`: what varies the choice between equally fitting sounds. A part passes its moment and
@@ -98,6 +132,11 @@ export async function fillPicker(solemn: boolean) {
     const text = `${SCENE_WORDS[shot.scene ?? ""] ?? ""} ${shot.aiText ?? ""} ${momentTitle}`;
     const rainy = /مطر|شتاء|شتا/.test(text) || shot.scene === "rain";
     const open = pool.filter((s) => s.key !== last && (rainy || !WEATHER.test(s.words)));
+    const asked = await ask(text, momentTitle, open);
+    if (asked) {
+      used.add(asked.key);
+      return asked.key.startsWith("u") ? resolveSound(asked.key) : soundByKey(asked.key);
+    }
     const score = (s: Candidate) => THEMES.reduce((n, t) => n + (t.shot.test(text) && t.sound.test(s.words) ? 1 : 0), 0);
     let choices = open.map((s) => ({ s, n: score(s) })).filter((c) => c.n > 0 || !ONLY_WHEN_FITTING.has(c.s.cat));
     // Every sound that fits the pictures is a choice, not only the single best match: the best
