@@ -357,6 +357,9 @@ type MontageInput = {
   // A part: every silent photo gets a sound of its own from Zawmo's library — a different one
   // from the photo before it (one sound under them all grew dull, the owner said, 2026-10-15).
   fill?: boolean;
+  // «✨ حالة بكبسة» (src/server/reel.ts): one member's video — its own line under the title and on
+  // each shot («بعدسة …»), instead of a moment film's «٥ زوايا · ٣ أشخاص» and «زاوية ٢ من ٥».
+  reel?: { meta: string; label: string };
 };
 
 // A big film (many shots from phone videos) takes longer than one server run allows. Its pieces —
@@ -377,12 +380,14 @@ export class PartialFilm extends Error {
 // Builds the film in `dir`: an opening title, every shot moving (photos drift and zoom,
 // videos play) under the Zawmo frame, flowing into each other, a closing card with the
 // link, and a sound under it all. Returns the file and its length in seconds.
-export async function buildMontageVideo({ moment, angles: ordered, participants, soundKey, siteHost, kicker, stopAt, plan, bed: bedAll, cards = true, fill = false }: MontageInput, dir: string) {
+export async function buildMontageVideo({ moment, angles: ordered, participants, soundKey, siteHost, kicker, stopAt, plan, bed: bedAll, cards = true, fill = false, reel }: MontageInput, dir: string) {
   const story = moment.kind === "STORY";
   const arabic = isArabic(moment.title);
   const dict = arabic ? ar : en;
   const locale = arabic ? "ar" : "en";
-  const meta = story
+  const meta = reel
+    ? reel.meta
+    : story
     ? storyMeta(ordered.map((a) => a.capturedAt ?? a.uploadedAt), dict, locale)
     : dict.moment.meta
         .replace("{angles}", plural(locale, dict.plurals.angles, ordered.length))
@@ -425,10 +430,12 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
     const frame = {
       title: moment.title,
       meta,
-      label: (story ? dict.montage.storyLabel : dict.montage.label)
-        .replace("{i}", String(i + 1))
-        .replace("{n}", String(ordered.length))
-        .replace("{name}", angle.contributor.displayName),
+      label: reel
+        ? reel.label
+        : (story ? dict.montage.storyLabel : dict.montage.label)
+            .replace("{i}", String(i + 1))
+            .replace("{n}", String(ordered.length))
+            .replace("{name}", angle.contributor.displayName),
       cta: story ? dict.montage.storyCta : dict.montage.cta,
       // «مع الوقت»: each shot's date, big — the dates tell the story.
       date: story ? storyDate(angle.capturedAt ?? angle.uploadedAt, locale) : undefined,

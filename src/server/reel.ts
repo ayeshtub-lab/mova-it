@@ -23,7 +23,7 @@ import { videoTestTopic } from "@/lib/video-test";
 // button, the videos are private files never listed or indexed, and its GA events have names of
 // their own («reel_*», not «video_download»).
 
-const STYLE = "reel-3";
+const STYLE = "reel-4"; // (reel-4: no emoji in the opening card — the font draws a box)
 
 export class ReelError extends Error {
   constructor(public code: "not_found" | "too_short" | "failed") {
@@ -139,7 +139,7 @@ export async function makeReel(user: User, code: string, host: string) {
   const dir = await mkdtemp(join(tmpdir(), "zawmo-reel-"));
   try {
     const { output, total } = await buildMontageVideo(
-      { moment: { id: moment.id, code: moment.code, title: idea.line, kind: moment.kind }, angles: shots, participants: 1, soundKey: idea.sound.key, siteHost: host, kicker: "✨", plan, stopAt: Date.now() + 4 * 60_000 },
+      { moment: { id: moment.id, code: moment.code, title: idea.line, kind: moment.kind }, angles: shots, participants: 1, soundKey: idea.sound.key, siteHost: host, kicker: "حالة من صوري", plan, reel: { meta: `بعدسة ${user.displayName}`, label: `بعدسة ${user.displayName}` }, stopAt: Date.now() + 4 * 60_000 },
       dir,
     );
     await put(path, await readFile(output), { access: "private", contentType: "video/mp4", addRandomSuffix: false, allowOverwrite: true });
