@@ -12,6 +12,7 @@ export type StatusReelLabels = {
   ready: string; // «✓ جاهز»
   share: string; // «📲 حطّه حالة»
   save: string; // «⬇️ احفظ»
+  page: string; // «🔗 صفحة الحالة (بتبين بصفحتك وبجوجل)»
   failed: string;
   tooFew: string;
   busy: string; // rate limited
@@ -24,7 +25,7 @@ export type StatusReelLabels = {
 export function StatusReel({ code, labels }: { code: string; labels: StatusReelLabels }) {
   const [state, setState] = useState<"idle" | "working" | "ready" | "failed">("idle");
   const [problem, setProblem] = useState("");
-  const [video, setVideo] = useState<{ url: string; line: string } | null>(null);
+  const [video, setVideo] = useState<{ url: string; line: string; page: string | null } | null>(null);
   const file = useRef<File | null>(null);
 
   useEffect(() => () => { if (video) URL.revokeObjectURL(video.url); }, [video]);
@@ -35,7 +36,7 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
     setProblem("");
     try {
       const res = await fetch(`/api/moments/${code}/reel`, { method: "POST" });
-      const d = (await res.json().catch(() => ({}))) as { url?: string; line?: string; error?: string };
+      const d = (await res.json().catch(() => ({}))) as { url?: string; line?: string; page?: string | null; error?: string };
       if (!res.ok || !d.url) {
         setProblem(res.status === 429 ? labels.busy : d.error === "too_few" ? labels.tooFew : labels.failed);
         setState("failed");
@@ -43,7 +44,7 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
       }
       const blob = await fetch(d.url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))));
       file.current = new File([blob], `zawmo-${code}.mp4`, { type: "video/mp4" });
-      setVideo({ url: URL.createObjectURL(blob), line: d.line ?? "" });
+      setVideo({ url: URL.createObjectURL(blob), line: d.line ?? "", page: d.page ?? null });
       setState("ready");
       track("reel_made", { moment: code });
     } catch {
@@ -103,6 +104,11 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
               {labels.save}
             </button>
           </div>
+          {video.page && (
+            <a href={video.page} className="text-center text-sm font-bold text-secondary">
+              {labels.page}
+            </a>
+          )}
         </>
       ) : (
         <>

@@ -1,4 +1,5 @@
 import { sitemapParts } from "@/server/montage/parts";
+import { sitemapReels } from "@/server/reel";
 import { CARDS_PUBLIC, cardImage } from "@/lib/card-styles";
 import { sitemapCards } from "@/server/cards";
 import { sitemapSeasons } from "@/server/seasons";
@@ -46,7 +47,7 @@ function oneSpelling<T extends { tag: string; count: number; updatedAt: Date }>(
 // lang "en": only the English pages, the strongest EN_SITEMAP_SIZE (src/app/sitemap-en.xml).
 export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRoute.Sitemap> {
   const base = `https://${CANONICAL_HOST}`;
-  const [{ moments, places }, shots, tags, sounds, events, topics, authors, parts, cards, seasons, today] = await Promise.all([
+  const [{ moments, places }, shots, tags, sounds, events, topics, authors, parts, cards, seasons, today, reels] = await Promise.all([
     sitemapEntries(),
     sitemapShots(),
     sitemapTags(undefined, 1),
@@ -58,6 +59,7 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     CARDS_PUBLIC ? sitemapCards() : [],
     sitemapSeasons(),
     sitemapToday(),
+    lang === "ar" ? sitemapReels() : [],
   ]);
   const ordinals = shotOrdinals(shots);
   // A moment lists its shots' pictures too (newest first; Google reads up to 1000 a page).
@@ -90,6 +92,17 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
       priority: 0.6,
       videos: [{ title: p.title, description: `${p.title} — فيديو حقيقي من لقطات الناس على زاومو`, thumbnail_loc: `${base}/i/${p.code}-${p.part}.jpg`, content_loc: `${base}/v/${p.code}-${p.part}.mp4`, publication_date: p.at.toISOString(), ...(p.durationSec ? { duration: Math.max(1, Math.round(p.durationSec)) } : {}) }],
     })),
+    // «✨ حالة بكبسة» (src/server/reel.ts): a member's status video, on its own watch page (Arabic).
+    ...reels.map((r) => {
+      const title = `${r.line} — فيديو من «${r.moment.title}»`;
+      return {
+        url: `${base}/r/${r.id}`,
+        lastModified: r.createdAt,
+        changeFrequency: "monthly" as const,
+        priority: 0.5,
+        videos: [{ title, description: `${title} — صوّره ${r.user.displayName} على زاومو`, thumbnail_loc: `${base}/i/r-${r.id}.jpg`, content_loc: `${base}/v/r-${r.id}.mp4`, publication_date: r.createdAt.toISOString(), ...(r.seconds ? { duration: Math.max(1, Math.round(r.seconds)) } : {}) }],
+      };
+    }),
     // Its film (every angle in one video), on its own watch page.
     // (Not once the moment has parts — they replace it — nor an old film past 40 seconds.)
     ...moments

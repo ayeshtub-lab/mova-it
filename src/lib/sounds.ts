@@ -8,7 +8,7 @@
 // otherwise untouched. Keys are stored in the database — add freely, never rename or
 // remove a key that has been used.
 
-export type SoundCategory = "quran" | "nature" | "spiritual" | "nasheed" | "wisdom" | "funny" | "warm" | "daf" | "calm" | "occasions" | "people";
+export type SoundCategory = "quran" | "nature" | "spiritual" | "nasheed" | "wisdom" | "funny" | "warm" | "daf" | "calm" | "occasions" | "people" | "rawaei";
 type Credit = { author: string; license: string; url: string };
 export type Sound = { key: string; cat: SoundCategory; ar: string; en: string; seconds: number; credit: Credit | null };
 
@@ -137,6 +137,9 @@ export const SOUNDS: Sound[] = [
 export const SOUND_CATEGORIES: { key: SoundCategory; emoji: string }[] = [
   { key: "quran", emoji: "🕋" },
   { key: "nasheed", emoji: "🎙️" },
+  // «روائع» (his 28/11): beautiful spoken words — reflections, duaas, wise words — put in by Zawmo's
+  // curators from «🎤 من الناس» (src/server/user-sounds.ts). Spoken, so heard alone like wisdom.
+  { key: "rawaei", emoji: "💎" },
   { key: "nature", emoji: "🌿" },
   { key: "spiritual", emoji: "🤲" },
   { key: "occasions", emoji: "🎉" },
@@ -158,7 +161,7 @@ export const soundByKey = (key: string | null | undefined) => (key ? (BY_KEY.get
 export const soundName = (s: Sound, locale: string) => (locale === "ar" ? s.ar : s.en);
 export const soundFile = (key: string) => (isPeopleKey(key) ? `/sounds/u/${key}.mp3` : `/sounds/${key}.mp3`);
 // Quran, remembrance, nasheeds and wisdom are heard alone: a video's own sound is always muted under them.
-export const isSolemn = (s: Sound | null) => s?.cat === "quran" || s?.cat === "spiritual" || s?.cat === "nasheed" || s?.cat === "wisdom";
+export const isSolemn = (s: Sound | null) => s?.cat === "quran" || s?.cat === "spiritual" || s?.cat === "nasheed" || s?.cat === "wisdom" || s?.cat === "rawaei";
 // A verse is heard once, never looped, and never cut short.
 export const isQuran = (s: Sound | null) => s?.cat === "quran";
 // «Use this sound» on a sound's page leaves its key in the browser for the next upload.

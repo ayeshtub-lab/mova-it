@@ -97,6 +97,8 @@ function automatic(key: string): SoundSearch | null {
       return { phrase: `مع «${name}»`, tags: [asTag(name), name.startsWith("اللهم") || name.startsWith("دعاء") ? "دعاء" : "أذكار"] };
     case "wisdom":
       return { phrase: `مع حكمة «${name}»`, tags: [asTag(name), "حكمة"] };
+    case "rawaei":
+      return { phrase: `مع «${name}»`, tags: [asTag(name), "خواطر"] };
     case "nasheed":
       return { phrase: `على أنشودة «${name}»`, tags: [asTag(name), "أناشيد_إسلامية"] };
     case "nature":

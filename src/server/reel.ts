@@ -10,6 +10,8 @@ import { blobExists, viewUrl } from "@/server/media";
 import { bestShots } from "@/server/montage";
 import { buildMontageVideo } from "@/server/montage/render";
 import { callGemini, screeningEnabled } from "@/server/screening";
+import { ffmpeg } from "@/server/ffmpeg";
+import { videoTestTopic } from "@/lib/video-test";
 
 // «✨ حالة بكبسة» (his idea and «ابنيها الان», 2026-11-28): a member makes a ready status video from
 // THEIR OWN shots in a moment with one tap — no editing. Zawmo picks the best of them (up to six),
@@ -70,17 +72,24 @@ Answer only JSON: {"sound":"<key>","line":"<the line>"}`;
   }
 }
 
-// The member's own shots in the moment, ready and public-checked, best first (at most six).
+// The member's own shots in the moment, ready and public-checked, at most six: the ones with a story
+// first (his idea, 28/11 — their words go on the reel's page and help it be found), then the best of
+// the rest; in the order they were taken. Never one of the «🎬 فيديو للحالة» test's videos.
 export async function reelShots(user: User, code: string) {
-  const moment = await db.moment.findUnique({ where: { code: code.toUpperCase() }, select: { id: true, code: true, title: true, kind: true, status: true, inbox: true } });
+  const moment = await db.moment.findUnique({ where: { code: code.toUpperCase() }, select: { id: true, code: true, title: true, kind: true, status: true, inbox: true, visibility: true } });
   if (!moment || moment.status !== "ACTIVE" || moment.inbox) throw new ReelError("not_found");
-  const shots = await db.angle.findMany({
-    where: { momentId: moment.id, contributorId: user.id, status: "READY", screening: "allowed" },
-    orderBy: { uploadedAt: "asc" },
-    include: { contributor: { select: { displayName: true } } },
-  });
+  const shots = (
+    await db.angle.findMany({
+      where: { momentId: moment.id, contributorId: user.id, status: "READY", screening: "allowed" },
+      orderBy: { uploadedAt: "asc" },
+      include: { contributor: { select: { displayName: true } } },
+    })
+  ).filter((s) => !videoTestTopic(s.id));
   if (shots.length < REEL_MIN_SHOTS) throw new ReelError("too_few");
-  const chosen = await bestShots(shots, REEL_MAX_SHOTS, REEL_SECONDS);
+  const told = shots.filter((s) => s.note?.trim());
+  const first = await bestShots(told, REEL_MAX_SHOTS, REEL_SECONDS);
+  const rest = first.length < REEL_MAX_SHOTS ? await bestShots(shots.filter((s) => !first.includes(s)), REEL_MAX_SHOTS - first.length, REEL_SECONDS) : [];
+  const chosen = shots.filter((s) => first.includes(s) || rest.includes(s));
   // A video whose own sound is a song (heard at upload, src/server/screening.ts) never carries it.
   return { moment, shots: chosen.map((s) => ({ ...s, muteOriginal: s.muteOriginal || !!s.musicNote })) };
 }
@@ -90,26 +99,70 @@ export async function canReel(userId: string, momentId: string) {
   return (await db.angle.count({ where: { momentId, contributorId: userId, status: "READY", screening: "allowed" } })) >= REEL_MIN_SHOTS;
 }
 
-// Makes (or finds, when the same shots were made into one already) the member's status video.
-// Answers a short-lived link to the file and its length.
+// Makes (or finds, when the same shots and sound were made into one already) the member's status
+// video. From a public moment it is public at once: its own page /r/ID and the video sitemap.
+// Answers a short-lived link to the file, its line, and its page when public.
 export async function makeReel(user: User, code: string, host: string) {
   const { moment, shots } = await reelShots(user, code);
   const idea = await reelIdea(moment.title, shots);
   const key = createHash("sha256").update(JSON.stringify([STYLE, shots.map((s) => [s.id, s.filter, s.muteOriginal]), idea.sound.key])).digest("hex").slice(0, 24);
+  const isPublic = moment.visibility === "PUBLIC";
+  const found = await db.reel.findUnique({ where: { key } });
+  if (found && (await blobExists(found.videoPath))) return { url: await viewUrl(found.videoPath), line: found.line, page: found.public ? `/r/${found.id}` : null, made: false };
   const path = `r/${user.id}/${key}.mp4`;
-  if (await blobExists(path)) return { url: await viewUrl(path), line: idea.line, sound: idea.sound.key, made: false };
+  const poster = `r/${user.id}/${key}.jpg`;
   const dir = await mkdtemp(join(tmpdir(), "zawmo-reel-"));
   try {
-    const { output } = await buildMontageVideo(
+    const { output, total } = await buildMontageVideo(
       { moment: { id: moment.id, code: moment.code, title: idea.line, kind: moment.kind }, angles: shots, participants: 1, soundKey: idea.sound.key, siteHost: host, kicker: "✨", stopAt: Date.now() + 4 * 60_000 },
       dir,
     );
     await put(path, await readFile(output), { access: "private", contentType: "video/mp4", addRandomSuffix: false, allowOverwrite: true });
-    return { url: await viewUrl(path), line: idea.line, sound: idea.sound.key, made: true };
+    // The poster: a frame after the opening card, where the first shot shows.
+    const frame = join(dir, "poster.jpg");
+    const hasPoster = await ffmpeg(["-ss", Math.min(3, total / 2).toFixed(2), "-i", output, "-frames:v", "1", "-q:v", "3", frame]).then(() => true, () => false);
+    if (hasPoster) await put(poster, await readFile(frame), { access: "private", contentType: "image/jpeg", addRandomSuffix: false, allowOverwrite: true });
+    const reel = await db.reel.upsert({
+      where: { key },
+      create: { key, userId: user.id, momentId: moment.id, videoPath: path, posterPath: hasPoster ? poster : null, line: idea.line, soundKey: idea.sound.key, angleIds: shots.map((s) => s.id), seconds: Math.round(total * 10) / 10, public: isPublic },
+      update: { videoPath: path, posterPath: hasPoster ? poster : null, seconds: Math.round(total * 10) / 10, public: isPublic },
+    });
+    return { url: await viewUrl(path), line: idea.line, page: reel.public ? `/r/${reel.id}` : null, made: true };
   } catch (error) {
     console.error("reel failed", moment.code, error);
     throw new ReelError("failed");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+// A public reel, for its page, /v/r-ID.mp4 and /i/r-ID.jpg: gone when its moment is no longer public
+// or a shot in it isn't (then it is never shown again — its shots' owner decided).
+export async function publicReel(id: string) {
+  const reel = await db.reel.findUnique({
+    where: { id },
+    include: { user: { select: { id: true, displayName: true } }, moment: { select: { code: true, title: true, visibility: true, status: true } } },
+  });
+  if (!reel || !reel.public || reel.moment.visibility !== "PUBLIC" || reel.moment.status !== "ACTIVE") return null;
+  const shots = await db.angle.findMany({ where: { id: { in: reel.angleIds } }, select: { id: true, status: true, screening: true, note: true, aiTitle: true, mediaType: true } });
+  if (shots.length !== reel.angleIds.length || shots.some((s) => s.status !== "READY" || s.screening !== "allowed")) return null;
+  return { ...reel, shots: reel.angleIds.map((i) => shots.find((s) => s.id === i)!) };
+}
+
+// A member's public reels, newest first (their profile's «🎬 حالاتي»).
+export async function reelsOf(userId: string, take = 12) {
+  return db.reel.findMany({ where: { userId, public: true, moment: { visibility: "PUBLIC", status: "ACTIVE" } }, orderBy: { createdAt: "desc" }, take, select: { id: true, line: true, seconds: true, posterPath: true } });
+}
+
+// Every public reel, for the video sitemap.
+export async function sitemapReels() {
+  const reels = await db.reel.findMany({
+    where: { public: true, moment: { visibility: "PUBLIC", status: "ACTIVE" } },
+    orderBy: { createdAt: "desc" },
+    take: 500,
+    select: { id: true, line: true, seconds: true, createdAt: true, angleIds: true, user: { select: { displayName: true } }, moment: { select: { title: true } } },
+  });
+  const ids = reels.flatMap((r) => r.angleIds);
+  const ok = new Set((await db.angle.findMany({ where: { id: { in: ids }, status: "READY", screening: "allowed" }, select: { id: true } })).map((a) => a.id));
+  return reels.filter((r) => r.angleIds.every((i) => ok.has(i)));
 }

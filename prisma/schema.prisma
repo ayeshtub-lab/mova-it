@@ -93,6 +93,7 @@ model User {
   cardLikes            CardLike[]
   pointEntries         PointEntry[]
   homePins             HomePin[]
+  reels                Reel[]
   weeklyWins           WeeklyWinner[]
   maker                Maker?
 
@@ -185,6 +186,7 @@ model Moment {
   invites      MomentInvite[]
   daily        DailyPlan?
   montages     Montage[]
+  reels        Reel[]
   likes        MomentLike[]
   reports      Report[]
   maker        Maker?
@@ -611,7 +613,7 @@ model Montage {
   createdAt   DateTime      @default(now())
   finishedAt  DateTime?
 
-  moment Moment @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  moment Moment    @relation(fields: [momentId], references: [id], onDelete: Cascade)
   pins   HomePin[]
 
   @@index([momentId])
@@ -1085,19 +1087,19 @@ model WeeklyMission {
 // WhatsApp if given — never in a page, sent only when someone taps it (counted in contactTaps); and/or
 // their own Facebook / Instagram / TikTok page (only those sites, nofollow).
 model Maker {
-  userId       String      @id
-  name         String
-  category     String // a key of MAKER_CATEGORIES (src/lib/maker.ts)
-  city         String // as typed («بيت لحم»); placeId when Zawmo knows the place
-  placeId      String?
-  whatsapp     String? // digits only, with the country code: 970599123456
-  pageUrl      String? // https://facebook.com/…, instagram.com/…, tiktok.com/@… only (cleanPageUrl)
-  about        String? // «عن شغلي»: no links or numbers (cleanNote)
-  status       MakerStatus @default(PENDING)
-  momentId     String?     @unique // its «🏪» moment, made on approval
-  contactTaps  Int         @default(0)
-  createdAt    DateTime    @default(now())
-  reviewedAt   DateTime?
+  userId      String      @id
+  name        String
+  category    String // a key of MAKER_CATEGORIES (src/lib/maker.ts)
+  city        String // as typed («بيت لحم»); placeId when Zawmo knows the place
+  placeId     String?
+  whatsapp    String? // digits only, with the country code: 970599123456
+  pageUrl     String? // https://facebook.com/…, instagram.com/…, tiktok.com/@… only (cleanPageUrl)
+  about       String? // «عن شغلي»: no links or numbers (cleanNote)
+  status      MakerStatus @default(PENDING)
+  momentId    String?     @unique // its «🏪» moment, made on approval
+  contactTaps Int         @default(0)
+  createdAt   DateTime    @default(now())
+  reviewedAt  DateTime?
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   moment Moment? @relation(fields: [momentId], references: [id], onDelete: SetNull)
@@ -1109,4 +1111,29 @@ enum MakerStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+// «✨ حالة بكبسة» (2026-11-28): a member's status video made from their own shots in a moment
+// (src/server/reel.ts). From a public moment it has its own watch page /r/ID (the video first, the
+// shots' stories under it) in the video sitemap — a page Google indexes as a video; from a friends'
+// moment it stays private. The same shots and sound make the same video (`key`), never twice.
+model Reel {
+  id         String   @id @default(cuid())
+  key        String   @unique // hash of the shots, their looks and the sound
+  userId     String
+  momentId   String
+  videoPath  String // private Blob
+  posterPath String? // a frame from it, for the page and search engines
+  line       String // the opening line Gemini wrote
+  soundKey   String?
+  angleIds   String[]
+  seconds    Float?
+  public     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  moment Moment @relation(fields: [momentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([public, createdAt])
 }

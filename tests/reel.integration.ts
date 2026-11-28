@@ -5,7 +5,7 @@
 import "./env";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
-import { canReel, REEL_MAX_SHOTS, ReelError, reelShots } from "../src/server/reel";
+import { canReel, publicReel, REEL_MAX_SHOTS, ReelError, reelsOf, reelShots } from "../src/server/reel";
 
 const TAG = "[reeltest]";
 const out: string[] = [];
@@ -38,7 +38,22 @@ async function main() {
       assert.ok(shots.every((s) => s.contributorId === me.id));
       assert.ok(shots.filter((s) => s.musicNote).every((s) => s.muteOriginal));
     });
+    await check("a public reel shows; not once a shot in it is hidden", async () => {
+      const mine = await db.angle.findMany({ where: { momentId: m.id, contributorId: me.id }, take: 2, select: { id: true } });
+      const reel = await db.reel.create({ data: { key: `${TAG}${m.id}`, userId: me.id, momentId: m.id, videoPath: "r/x.mp4", line: "صباح القهوة", angleIds: mine.map((a) => a.id), public: true } });
+      assert.ok(await publicReel(reel.id));
+      assert.equal((await reelsOf(me.id)).length, 1);
+      await db.angle.update({ where: { id: mine[0].id }, data: { status: "HIDDEN" } });
+      assert.equal(await publicReel(reel.id), null);
+    });
+    await check("the test's videos never go in", async () => {
+      const { VIDEO_TEST } = await import("../src/lib/video-test");
+      const testId = Object.keys(VIDEO_TEST)[0];
+      const { shots } = await reelShots(me, m.code);
+      assert.ok(!shots.some((s) => s.id === testId));
+    });
   } finally {
+    await db.reel.deleteMany({ where: { userId: { in: ids } } });
     await db.angle.deleteMany({ where: { contributorId: { in: ids } } });
     await db.participant.deleteMany({ where: { userId: { in: ids } } });
     await db.moment.deleteMany({ where: { creatorId: { in: ids } } });

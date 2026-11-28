@@ -18,6 +18,7 @@ import { AvatarEditor } from "./AvatarEditor";
 import { FollowButton } from "./FollowButton";
 import { NameEditor, type RenameState } from "./NameEditor";
 import { ProfileTabs } from "./ProfileTabs";
+import { reelsOf } from "@/server/reel";
 import { MessageButton } from "./MessageButton";
 import { myMaker } from "@/server/makers";
 
@@ -63,7 +64,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[id]">) {
   const [viewer, locale] = await Promise.all([getCurrentUser(), getLocale()]);
   const profile = await getProfile(viewer, id);
   if (!profile) notFound();
-  const [dict, maker] = await Promise.all([getDictionary(locale), myMaker(id)]);
+  const [dict, maker, reels] = await Promise.all([getDictionary(locale), myMaker(id), reelsOf(id)]);
   const t = dict.profile;
   const initial = [...profile.displayName][0] ?? "?";
   // Who they are, for search engines (a page with public shots only — see generateMetadata).
@@ -178,6 +179,23 @@ export default async function ProfilePage({ params }: PageProps<"/u/[id]">) {
             </Link>
           )}
         </section>
+
+        {/* «✨ حالة بكبسة» (2026-11-28): the status videos they made from public moments, each with
+            its own watch page (src/server/reel.ts). */}
+        {reels.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className="font-extrabold">🎬 {locale === "en" ? "Status videos" : "حالاتي"}</h2>
+            <div className="grid grid-cols-3 gap-1">
+              {reels.map((r) => (
+                <Link key={r.id} href={`/r/${r.id}`} className="relative overflow-hidden rounded-xl bg-black">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the fixed address search engines index */}
+                  <img src={`/i/r-${r.id}.jpg`} alt={r.line} loading="lazy" width={240} height={427} className="aspect-[9/16] w-full object-cover" />
+                  <span className="absolute inset-x-0 bottom-0 bg-black/50 p-1 text-center text-xs font-bold text-white">{r.line}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <ProfileTabs
           userId={profile.id}

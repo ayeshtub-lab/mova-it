@@ -3,6 +3,7 @@ import { viewUrl } from "@/server/media";
 import { publicPart } from "@/server/montage/parts";
 import { partCoverPath } from "@/server/montage/render";
 import { publicShot } from "@/server/seo";
+import { publicReel } from "@/server/reel";
 
 // zawmo.com/i/ID.jpg: a public shot's picture (a video's poster) at an address that stays
 // the same, for search engines and link previews; ID-small.jpg its small copy, for the grids of
@@ -33,6 +34,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
     const full = Buffer.from(await file.arrayBuffer());
     const made = await saveSmallCard(card.imagePath, full).catch(() => null);
     return image(new Response(new Uint8Array(made ?? full), { headers: { "content-type": "image/jpeg" } }), true);
+  }
+  // «✨ حالة بكبسة»: a public reel's poster, /i/r-ID.jpg.
+  const reelOf = /^r-([a-z0-9]{20,40})\.jpg$/.exec(name);
+  if (reelOf) {
+    const reel = await publicReel(reelOf[1]);
+    const url = reel?.posterPath ? await viewUrl(reel.posterPath) : null;
+    const file = url ? await fetch(url).catch(() => null) : null;
+    if (!file?.ok || !file.body) return new Response("Not found", { status: 404 });
+    return image(file);
   }
   const partOf = /^([2-9A-HJKMNP-Z]{6})-(\d{1,3})\.jpg$/.exec(name);
   if (partOf) {
