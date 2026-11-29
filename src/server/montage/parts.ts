@@ -81,18 +81,46 @@ export async function shotSeconds(shot: Pick<Shot, "mediaType" | "durationSec" |
 // seconds. `full` when it reached FULL_FROM and the next shot doesn't fit. A shot that doesn't fit
 // a part not yet full is left for a later part (the shots after it fill this one). A shot that
 // can't share a part with even one photo (a 39-second video) goes in none.
+// Shortens the photos with a sound of their own (`soft`), longest first, down to SOUND_MIN, until
+// `extra` seconds more fit in the part. False (nothing changed) when they can't make room.
+function squeeze(seconds: number[], soft: boolean[], extra: number) {
+  const trial = [...seconds];
+  while (partLength([...trial, extra]) > LIMIT) {
+    let at = -1;
+    for (let i = 0; i < trial.length; i++) if (soft[i] && trial[i] > SOUND_MIN && (at < 0 || trial[i] > trial[at])) at = i;
+    if (at < 0) return false;
+    const over = partLength([...trial, extra]) - LIMIT;
+    trial[at] = Math.max(SOUND_MIN, trial[at] - over);
+  }
+  seconds.splice(0, seconds.length, ...trial);
+  return true;
+}
+
 export async function nextPart(pending: Shot[]) {
   const shots: Shot[] = [];
   const seconds: number[] = [];
+  // Photos carrying a library sound (not a verse) may be cut shorter than their sound.
+  const soft: boolean[] = [];
   for (const shot of pending) {
     const s = await shotSeconds(shot);
+    const isSoft = shot.mediaType === "PHOTO" && s > SOUND_MIN && !isQuran(await resolveSound(shot.soundKey));
     if (partLength([s, PHOTO]) > LIMIT) continue;
     if (shots.length && partLength([...seconds, s]) > LIMIT) {
-      if (partLength(seconds) >= FULL_FROM) return { shots, seconds, full: true };
+      if (partLength(seconds) >= FULL_FROM && shots.length >= MIN_PART_SHOTS) return { shots, seconds, full: true };
+      // Not six shots yet: photos with a sound of their own, 14 seconds each, filled the part with
+      // five and it could never be made (SGJPTD «سماء وغيوم من عندي», 23 shots and no film, 29/11).
+      // So those photos give way — down to SOUND_MIN — to make room for this one.
+      if (shots.length < MIN_PART_SHOTS && squeeze(seconds, soft, s)) {
+        shots.push(shot);
+        seconds.push(s);
+        soft.push(isSoft);
+        if (shots.length >= MIN_PART_SHOTS && partLength(seconds) >= FULL_FROM) return { shots, seconds, full: true };
+      }
       continue;
     }
     shots.push(shot);
     seconds.push(s);
+    soft.push(isSoft);
     if (shots.length < MIN_PART_SHOTS) continue;
     if (partLength(seconds) >= FULL_FROM && !withCards(seconds)) return { shots, seconds, full: true };
     if (partLength(seconds) >= LIMIT - 0.5) return { shots, seconds, full: true };

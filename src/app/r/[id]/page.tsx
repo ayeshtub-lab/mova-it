@@ -9,6 +9,8 @@ import { plain } from "@/lib/clip";
 import { CANONICAL_HOST } from "@/lib/hosts";
 import { publicReel } from "@/server/reel";
 import { topicLinkFor } from "@/server/videos";
+import { PartShare } from "@/app/m/[code]/PartShare";
+import { getCurrentUser } from "@/lib/session";
 
 // «✨ حالة بكبسة» (2026-11-28): a member's public status video, on a watch page of its own — the
 // video first and alone at the top (what Google needs to index it as a video), then its line, who
@@ -44,7 +46,7 @@ export async function generateMetadata({ params }: PageProps<"/r/[id]">): Promis
 export default async function ReelPage({ params }: PageProps<"/r/[id]">) {
   const reel = await load((await params).id);
   if (!reel) notFound();
-  const locale = await getLocale();
+  const [locale, viewer] = await Promise.all([getLocale(), getCurrentUser()]);
   const dict = await getDictionary(locale);
   const title = titleOf(reel);
   const site = `https://${CANONICAL_HOST}`;
@@ -93,6 +95,19 @@ export default async function ReelPage({ params }: PageProps<"/r/[id]">) {
           {/* The video at its fixed address (the same as in the sitemap and the structured data). */}
           <video src={`/v/r-${reel.id}.mp4`} poster={`/i/r-${reel.id}.jpg`} controls playsInline preload="metadata" aria-label={title} width={720} height={1280} className="mx-auto h-auto max-h-[75vh] w-auto" />
         </div>
+        {/* «📤 شارك»: the status video itself (it carries Zawmo's mark), then this page's link. */}
+        <PartShare
+          code={reel.moment.code}
+          part={0}
+          url={`/v/r-${reel.id}.mp4`}
+          page={`/r/${reel.id}`}
+          name={`zawmo-${reel.moment.code}.mp4`}
+          title={title}
+          lasting
+          member={!!viewer && !viewer.isGuest}
+          labels={dict.filmParts}
+          className="min-h-12 w-full rounded-full bg-accent px-6 font-extrabold text-white shadow-sm"
+        />
         <h1 className="text-2xl font-extrabold leading-snug">{title}</h1>
         <p className="text-sm text-muted">
           ✨ حالة عملها{" "}

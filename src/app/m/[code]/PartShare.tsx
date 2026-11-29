@@ -17,9 +17,13 @@ export type PartShareLabels = { share: string; copied: string; preparing: string
 const report = (stage: string, detail: unknown) =>
   Sentry.captureMessage(`part-share ${stage}`, { level: "warning", extra: { detail: detail instanceof Error ? `${detail.name}: ${detail.message}` : String(detail) } });
 
-export function PartShare({ code, part, url, title, lasting, member = false, labels, className }: {
+// (Since 2026-11-29 also any video's watch page — a member's video, a status video: `page` is the
+// address its share leads to, `name` its file name.)
+export function PartShare({ code, part, url, title, lasting, member = false, labels, className, page, name }: {
   code: string;
   part: number;
+  page?: string;
+  name?: string;
   url: string | null;
   title: string;
   lasting: boolean;
@@ -31,7 +35,7 @@ export function PartShare({ code, part, url, title, lasting, member = false, lab
   const [prep, setPrep] = useState<{ pct: string; file: File | null; failed: boolean } | null>(null);
   const [sheet, setSheet] = useState(false);
   const [copied, setCopied] = useState(false);
-  const link = () => `${location.origin}/m/${code}${lasting ? `/film/${part}` : ""}?src=share-part`;
+  const link = () => (page ? `${location.origin}${page}?src=share-video` : `${location.origin}/m/${code}${lasting ? `/film/${part}` : ""}?src=share-part`);
 
   async function prepare() {
     if (prep || !url) return;
@@ -43,7 +47,7 @@ export function PartShare({ code, part, url, title, lasting, member = false, lab
       const blob = await download(url, (got, total) =>
         setPrep({ pct: total ? pc(Math.min(99, Math.round((got / total) * 100))) : `${n(got / 1048576, 1)} MB`, file: null, failed: false }),
       );
-      setPrep({ pct: pc(100), file: new File([blob], `zawmo-${code}-${part}.mp4`, { type: "video/mp4" }), failed: false });
+      setPrep({ pct: pc(100), file: new File([blob], name ?? `zawmo-${code}-${part}.mp4`, { type: "video/mp4" }), failed: false });
     } catch (error) {
       report("download", error);
       setPrep({ pct: pc(0), file: null, failed: true });

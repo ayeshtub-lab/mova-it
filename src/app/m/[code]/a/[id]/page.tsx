@@ -28,6 +28,7 @@ import { WEATHER_CREDIT, weatherLine } from "@/lib/weather";
 import { publicShot, shotLabel, shotOrdinal, shotPath, shotTitle, siblingShots, type PublicShot } from "@/server/seo";
 import { SaveFile } from "@/app/SaveFile";
 import { topicLinkFor } from "@/server/videos";
+import { PartShare } from "@/app/m/[code]/PartShare";
 
 // One public shot on its own page: what Google Images and Google Video list (a moment's page
 // holds many shots; a search result needs one). Friends-only shots have no such page.
@@ -207,6 +208,22 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
             so the saved picture leads back here (src/app/SaveFile.tsx). This page is public shots only.
             Right under the picture since 2026-11-18 (the experts' read: it was the 9th thing on the
             page, after the hashtags — the one thing such a visitor wants, buried). */}
+        {/* «📤 شارك» under a video (his 29/11: a video people pass on is a video seen — a sky film
+            with a verse went past 7,000 views in a day): the file itself, then its page's link. */}
+        {isVideo && (
+          <PartShare
+            code={shot.moment.code}
+            part={0}
+            url={`/v/${shot.id}.mp4`}
+            page={shotPath(shot)}
+            name={`zawmo-${shot.moment.code}.mp4`}
+            title={title}
+            lasting
+            member={!!viewer && !viewer.isGuest}
+            labels={dict.filmParts}
+            className="min-h-12 w-full rounded-full bg-accent px-6 font-extrabold text-white shadow-sm"
+          />
+        )}
         {!isVideo && (
           <SaveFile
             kind="shot"

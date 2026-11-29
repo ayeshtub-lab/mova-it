@@ -530,6 +530,9 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
   // «💎 روائع») — plays once, whole: never cut, never looped; the last frame holds until it ends.
   const once = !!sound && (isQuran(sound) || ((!!partSound || !!reel) && ["spiritual", "wisdom", "rawaei"].includes(sound.cat)));
   const quranHold = once;
+  // (Logged, 2026-11-29: which sound each film got — the parts keep no record of it, and Gemini's
+  // choices are checked in Vercel's logs: «film-sound».)
+  if (sound) console.info("film-sound", moment.code, kicker ?? "", sound.key, sound.cat, chosen ? "chosen" : partSound ? "gemini" : "auto");
   const joined = joinGraph(film.durations, t, film.kinds, quranHold ? "vc" : "v");
   let total = joined.total;
   let graph = joined.graph;
