@@ -27,6 +27,7 @@ import { CANONICAL_HOST } from "@/lib/hosts";
 import { WEATHER_CREDIT, weatherLine } from "@/lib/weather";
 import { publicShot, shotLabel, shotOrdinal, shotPath, shotTitle, siblingShots, type PublicShot } from "@/server/seo";
 import { SaveFile } from "@/app/SaveFile";
+import { topicLinkFor } from "@/server/videos";
 
 // One public shot on its own page: what Google Images and Google Video list (a moment's page
 // holds many shots; a search result needs one). Friends-only shots have no such page.
@@ -111,6 +112,8 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
   // No — the video is supplementary content», 2026-10-22, after 16/10 put 12 covers under it). So
   // under a video, a few plain links; under a photo, the covers as before.
   const siblings = await siblingShots(shot, isVideo ? 4 : 12);
+  // «🎬 فيديوهات زاومو» (2026-11-29): a video's topic page, as a plain link (not for the 15 test videos).
+  const videoTopic = isVideo && !test && locale === "ar" ? await topicLinkFor(title) : null;
   const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" }).format(at);
 
   const site = `https://${CANONICAL_HOST}`;
@@ -321,6 +324,11 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
             className={isVideo ? "self-center text-sm font-bold text-secondary underline-offset-4 hover:underline" : "flex min-h-12 items-center justify-center rounded-full bg-surface px-6 font-extrabold"}
           >
             {dict.card.button}
+          </Link>
+        )}
+        {videoTopic && (
+          <Link href={videoTopic.href} className="self-center text-sm font-bold text-secondary underline-offset-4 hover:underline">
+            {videoTopic.label} ←
           </Link>
         )}
         {siblings.length > 0 && isVideo && (

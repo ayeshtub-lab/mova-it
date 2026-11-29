@@ -8,6 +8,7 @@ import { getDictionary, getLocale } from "@/i18n/server";
 import { plain } from "@/lib/clip";
 import { CANONICAL_HOST } from "@/lib/hosts";
 import { publicReel } from "@/server/reel";
+import { topicLinkFor } from "@/server/videos";
 
 // «✨ حالة بكبسة» (2026-11-28): a member's public status video, on a watch page of its own — the
 // video first and alone at the top (what Google needs to index it as a video), then its line, who
@@ -81,6 +82,7 @@ export default async function ReelPage({ params }: PageProps<"/r/[id]">) {
     ],
   };
   const stories = reel.shots.filter((s) => s.note?.trim());
+  const videoTopic = await topicLinkFor(`${plain(reel.line)} ${plain(reel.moment.title)}`);
 
   return (
     <div className="flex flex-1 flex-col px-4 sm:px-8" dir="rtl" lang="ar">
@@ -121,6 +123,11 @@ export default async function ReelPage({ params }: PageProps<"/r/[id]">) {
             </Link>
           ))}
         </nav>
+        {videoTopic && (
+          <Link href={videoTopic.href} className="self-center text-sm font-bold text-secondary underline-offset-4 hover:underline">
+            {videoTopic.label} ←
+          </Link>
+        )}
       </main>
     </div>
   );

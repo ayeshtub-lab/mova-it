@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { PartShare, type PartShareLabels } from "./PartShare";
 import type { FilmPart } from "@/server/montage/parts";
 import type { NextMoment } from "@/server/next-moments";
@@ -9,6 +10,10 @@ export type FilmPartsLabels = PartShareLabels & { title: string; hint: string; d
 // «🎬 فيديوهات اللحظة»: the moment's film in parts of up to 40 seconds (src/server/montage/parts.ts),
 // each made by itself with the Zawmo mark — watch, share (the file itself: ./PartShare.tsx) or save it.
 export function FilmParts({ code, parts, labels, lasting, member = false, another = null }: { code: string; parts: FilmPart[]; labels: FilmPartsLabels; lasting: boolean; member?: boolean; another?: NextMoment | null }) {
+  // A part shows its cover until tapped, then plays (2026-11-29): no <video> on the moment's page
+  // until someone wants it — the page is lighter, and Google meets each film on its own watch page
+  // (/m/X/film/N) only, not again here as «not the main content» (94 moment pages, 28/11).
+  const [playing, setPlaying] = useState<number | null>(null);
   return (
     <section id="video" aria-label={labels.title} className="flex scroll-mt-4 flex-col gap-3">
       <h2 className="text-xl font-extrabold">{labels.title}</h2>
@@ -17,7 +22,17 @@ export function FilmParts({ code, parts, labels, lasting, member = false, anothe
         {parts.map((p) => (
           <li key={p.part} className="flex w-60 shrink-0 snap-start flex-col gap-2">
             <div className="overflow-hidden rounded-2xl bg-black">
-              <video src={p.url ?? undefined} poster={`/i/${code}-${p.part}.jpg`} controls playsInline preload="none" aria-label={p.title} className="aspect-[9/16] w-full object-cover" />
+              {playing === p.part && p.url ? (
+                <video src={p.url} poster={`/i/${code}-${p.part}.jpg`} controls autoPlay playsInline aria-label={p.title} className="aspect-[9/16] w-full object-cover" />
+              ) : (
+                <button type="button" onClick={() => setPlaying(p.part)} aria-label={`▶︎ ${p.title}`} className="relative block aspect-[9/16] w-full">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the part's own lasting cover */}
+                  <img src={`/i/${code}-${p.part}.jpg`} alt="" loading="lazy" className="size-full object-cover" />
+                  <span aria-hidden="true" className="absolute inset-0 m-auto flex size-14 items-center justify-center rounded-full bg-black/55 text-2xl text-white">
+                    ▶︎
+                  </span>
+                </button>
+              )}
             </div>
             <p className="line-clamp-2 text-sm font-bold leading-snug">{p.title}</p>
             <div className="grid grid-cols-2 gap-1.5 text-sm font-bold">

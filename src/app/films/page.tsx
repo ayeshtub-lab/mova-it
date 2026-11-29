@@ -49,6 +49,11 @@ export default async function FilmsPage() {
         <header className="flex flex-col gap-2">
           <h1 className="text-2xl font-extrabold">{t.h1}</h1>
           <p className="text-sm leading-relaxed text-muted">{t.intro.replace("{n}", plural(locale, t.count, films.length))}</p>
+          {locale === "ar" && (
+            <Link href="/videos" className="text-sm font-bold text-accent-ink">
+              🎬 كل فيديوهات زاومو حسب الموضوع ←
+            </Link>
+          )}
         </header>
         {films.length === 0 ? (
           <p className="text-muted">{t.empty}</p>

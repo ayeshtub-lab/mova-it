@@ -1,5 +1,7 @@
 import { sitemapParts } from "@/server/montage/parts";
 import { sitemapReels } from "@/server/reel";
+import { buildVideoCards, videoTopics } from "@/server/videos";
+import { videoTopicPath } from "@/lib/video-topics";
 import { CARDS_PUBLIC, cardImage } from "@/lib/card-styles";
 import { sitemapCards } from "@/server/cards";
 import { sitemapSeasons } from "@/server/seasons";
@@ -47,7 +49,7 @@ function oneSpelling<T extends { tag: string; count: number; updatedAt: Date }>(
 // lang "en": only the English pages, the strongest EN_SITEMAP_SIZE (src/app/sitemap-en.xml).
 export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRoute.Sitemap> {
   const base = `https://${CANONICAL_HOST}`;
-  const [{ moments, places }, shots, tags, sounds, events, topics, authors, parts, cards, seasons, today, reels] = await Promise.all([
+  const [{ moments, places }, shots, tags, sounds, events, topics, authors, parts, cards, seasons, today, reels, vTopics] = await Promise.all([
     sitemapEntries(),
     sitemapShots(),
     sitemapTags(undefined, 1),
@@ -60,6 +62,7 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     sitemapSeasons(),
     sitemapToday(),
     lang === "ar" ? sitemapReels() : [],
+    lang === "ar" ? buildVideoCards().then((cards) => videoTopics(cards)) : [],
   ]);
   const ordinals = shotOrdinals(shots);
   // A moment lists its shots' pictures too (newest first; Google reads up to 1000 a page).
@@ -73,6 +76,9 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     { url: base, changeFrequency: "daily", priority: 1 },
     { url: `${base}/album`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${base}/films`, changeFrequency: "daily", priority: 0.8 },
+    // «🎬 فيديوهات زاومو» (src/server/videos.ts): every video by topic, each linking to its watch page.
+    ...(lang === "ar" ? [{ url: `${base}/videos`, changeFrequency: "daily" as const, priority: 0.8 }] : []),
+    ...vTopics.map((t) => ({ url: `${base}${videoTopicPath(t.slug)}`, lastModified: new Date(t.videos[0].at), changeFrequency: "daily" as const, priority: 0.7 })),
     // «زاوية الموسم» (src/server/seasons.ts): a season's lasting page, from 3 moments.
     ...seasons.map((s) => ({ url: `${base}/season/${s.slug}`, lastModified: s.updatedAt, changeFrequency: "daily" as const, priority: 0.8 })),
     // «صور غروب اليوم»… (src/server/today.ts): today's real shots of a sky phenomenon, from 3 in the week.

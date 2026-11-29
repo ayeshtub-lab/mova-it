@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { JsonLd } from "@/app/JsonLd";
+import { topicLinkFor } from "@/server/videos";
 import { SiteHeader } from "@/app/SiteHeader";
 import { inLocale } from "@/i18n/config";
 import { getDictionary, getLocale } from "@/i18n/server";
@@ -75,7 +76,7 @@ export default async function FilmPartPage({ params }: PageProps<"/m/[code]/film
   const where = view.place?.name ?? view.placeName;
   // «◀ الجزء السابق · الجزء الجاي ▶», and «🎬 فيديو لحظة تانية»: the next public moment with a film
   // (src/server/next-moments.ts) — the watcher carries on instead of reaching an end.
-  const [numbers, next] = await Promise.all([partNumbers(view.code), nextMoments(view.id)]);
+  const [numbers, next, videoTopic] = await Promise.all([partNumbers(view.code), nextMoments(view.id), locale === "ar" ? topicLinkFor(plain(view.title)) : null]);
   const at = numbers.indexOf(film.part);
   const before = at > 0 ? numbers[at - 1] : null;
   const after = at >= 0 && at < numbers.length - 1 ? numbers[at + 1] : null;
@@ -155,6 +156,12 @@ export default async function FilmPartPage({ params }: PageProps<"/m/[code]/film
         <Link href={`/m/${view.code}#video`} className="flex min-h-12 items-center justify-center rounded-full bg-accent px-6 font-extrabold text-white shadow-sm">
           {dict.filmPart.open}
         </Link>
+        {/* «🎬 فيديوهات زاومو» (2026-11-29): its topic's page, by the moment's name. */}
+        {videoTopic && (
+          <Link href={videoTopic.href} className="self-center text-sm font-bold text-secondary underline-offset-4 hover:underline">
+            {videoTopic.label} ←
+          </Link>
+        )}
         {/* A plain link, no cover: this page is the part's watch page, its video the one thing on it
             (Google, «the video is supplementary content», 2026-10-22). */}
         {another && (

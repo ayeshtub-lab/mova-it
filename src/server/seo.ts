@@ -158,6 +158,11 @@ const shotSelect = {
   place: { select: { slug: true, nameAr: true, nameEn: true, kind: true } },
 } as const;
 
+// Every public VIDEO shot, newest first (src/server/videos.ts: «🎬 فيديوهات زاومو»).
+export async function publicVideoShots(now = new Date(), take = 2000) {
+  return db.angle.findMany({ where: { ...shownAngle(now), mediaType: "VIDEO" }, select: shotSelect, orderBy: { uploadedAt: "desc" }, take });
+}
+
 // A shot anyone may open without signing in: ready, passed the check, in a public moment.
 export async function publicShot(id: string, now = new Date()) {
   if (!/^[a-z0-9]{20,40}$/.test(id)) return null;
