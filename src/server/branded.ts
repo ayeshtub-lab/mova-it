@@ -72,6 +72,16 @@ export async function ensureBranded(angleId: string) {
   return path;
 }
 
+// Its current stamped copy when already made (never makes one): /v/ID.mp4 serves it for a video
+// whose sound is a library one — the plain file doesn't carry that sound (2026-11-30, his «في
+// فيديوهات بيكون الها صوت ولما بشوفها بمكان ثاني بيكون رايح الصوت»).
+export async function readyBranded(angleId: string) {
+  const angle = await findShot(angleId);
+  if (!angle || angle.status !== "READY" || angle.mediaType !== "VIDEO" || !angle.mediaPath) return null;
+  const path = brandedPath(angle);
+  return (await blobExists(path)) ? { path, sounded: !!angle.soundKey || angle.muteOriginal } : null;
+}
+
 // Asked for to share (usually ready already): by its owner — or, for a public shot that passed the
 // check, by anyone, visitors too (the owner agreed 2026-10-15 and 10-17: it goes out with the Zawmo
 // mark and the name of who shot it, so TikTok, YouTube and Reels take the video itself).

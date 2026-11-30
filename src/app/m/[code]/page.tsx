@@ -353,7 +353,7 @@ export default async function MomentPage({ params, searchParams }: PageProps<"/m
 
         {/* «✨ حالة بكبسة» (2026-11-28): the member's own video from their clips and photos here (30–40 s) — for them
             only, nothing public changes (src/server/reel.ts). */}
-        {user && !user.isGuest && view.kind !== "DAILY" && view.angles.some((a) => a.isMine) && (await canReel(user.id, view.id)) && <StatusReel code={view.code} labels={dict.reel} />}
+        {user && !user.isGuest && view.kind !== "DAILY" && view.angles.some((a) => a.isMine) && (await canReel(user.id, view.id)) && <StatusReel code={view.code} labels={dict.reel} soundLabels={dict.sounds} locale={locale} />}
 
         {/* «🔒 لحظتك خاصة» (2026-11-25, members' note): every moment a guest made since 1/10 (6 of 6) was
             private: a guest can't post for everyone, and didn't notice. Said plainly on their own moment,
@@ -472,7 +472,7 @@ export default async function MomentPage({ params, searchParams }: PageProps<"/m
 
         {/* The moment's videos, under its shots (2026-10-16: people come for the pictures first;
             the films sit below as a clear strip). */}
-        {parts.length > 0 && <FilmParts code={view.code} parts={parts} labels={dict.filmParts} lasting={momentIndexable(view)} member={!!user && !user.isGuest} another={next.find((m) => m.firstPart !== null) ?? null} />}
+        {parts.length > 0 && <FilmParts code={view.code} parts={parts} labels={dict.filmParts} lasting={momentIndexable(view)} member={!!user && !user.isGuest} another={next.find((m) => m.firstPart !== null) ?? null} owner={!!user && !user.isGuest && (view.viewer.isCreator || user.isAdmin)} soundLabels={dict.sounds} locale={locale} />}
         {view.angleCount > 0 && montage && parts.length === 0 && (
           <MontagePanel code={view.code} initial={montage?.videoUrl && momentIndexable(view) ? { ...montage, videoUrl: `/v/${view.code}.mp4` } : montage} labels={story ? { ...dict.montage, ...dict.story.video } : dict.montage} locale={locale} soundLabels={dict.sounds} member={!!user && !user.isGuest} />
         )}

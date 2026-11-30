@@ -14,9 +14,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   if (slow) return slow;
   try {
     const host = request.headers.get("x-forwarded-host") ?? new URL(request.url).host;
-    return NextResponse.json(await makeReel(user, (await params).code, host));
+    // (A sound the member chose instead of Gemini's: { soundKey }.)
+    const body = (await request.json().catch(() => ({}))) as { soundKey?: unknown };
+    const chosen = typeof body.soundKey === "string" && /^[a-z0-9]{2,20}$/i.test(body.soundKey) ? body.soundKey : undefined;
+    return NextResponse.json(await makeReel(user, (await params).code, host, chosen));
   } catch (error) {
     if (!(error instanceof ReelError)) throw error;
-    return NextResponse.json({ error: error.code }, { status: error.code === "not_found" ? 404 : error.code === "too_short" ? 400 : 503 });
+    return NextResponse.json({ error: error.code }, { status: error.code === "not_found" ? 404 : error.code === "too_short" || error.code === "sound_length" ? 400 : 503 });
   }
 }

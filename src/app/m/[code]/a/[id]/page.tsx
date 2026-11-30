@@ -28,6 +28,7 @@ import { WEATHER_CREDIT, weatherLine } from "@/lib/weather";
 import { publicShot, shotLabel, shotOrdinal, shotPath, shotTitle, siblingShots, type PublicShot } from "@/server/seo";
 import { SaveFile } from "@/app/SaveFile";
 import { topicLinkFor } from "@/server/videos";
+import { readyBranded } from "@/server/branded";
 import { PartShare } from "@/app/m/[code]/PartShare";
 
 // One public shot on its own page: what Google Images and Google Video list (a moment's page
@@ -115,6 +116,9 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
   const siblings = await siblingShots(shot, isVideo ? 4 : 12);
   // «🎬 فيديوهات زاومو» (2026-11-29): a video's topic page, as a plain link (not for the 15 test videos).
   const videoTopic = isVideo && !test && locale === "ar" ? await topicLinkFor(title) : null;
+  // A video with a library sound plays its stamped copy (/v/ID.mp4 — src/app/v): its look is in it
+  // already, so not laid on again here.
+  const sounded = isVideo ? !!(await readyBranded(shot.id))?.sounded : false;
   const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" }).format(at);
 
   const site = `https://${CANONICAL_HOST}`;
@@ -186,10 +190,10 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
               preload="metadata"
               aria-label={title}
               // Its size from the start, so the page doesn't jump when the video's first frame arrives (CLS).
-              width={shot.width ?? undefined}
-              height={shot.height ?? undefined}
+              width={sounded ? 720 : (shot.width ?? undefined)}
+              height={sounded ? 1280 : (shot.height ?? undefined)}
               className="h-auto max-h-[75vh] w-full"
-              style={{ filter: filterCss(shot.filter) }}
+              style={sounded ? undefined : { filter: filterCss(shot.filter) }}
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- the fixed address is what search engines index
@@ -214,7 +218,7 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
           <PartShare
             code={shot.moment.code}
             part={0}
-            url={`/v/${shot.id}.mp4`}
+            url={`/v/${shot.id}.mp4?mark=1`}
             page={shotPath(shot)}
             name={`zawmo-${shot.moment.code}.mp4`}
             title={title}

@@ -530,7 +530,8 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
   const sound = chosen ?? partSound ?? (auto ? soundByKey(SOLEMN_WORDS.test(moment.title) ? AUTO_SOUND_SOLEMN : AUTO_SOUND) : null);
   // A verse — and spoken words Zawmo chose itself (a part's sound, a reel's: a duaa, wisdom,
   // «💎 روائع») — plays once, whole: never cut, never looped; the last frame holds until it ends.
-  const once = !!sound && (isQuran(sound) || ((!!partSound || !!reel) && ["spiritual", "wisdom", "rawaei"].includes(sound.cat)));
+  // (A part's sound picked by hand too — «🎵 غيّر الصوت», 2026-11-30: spoken words are never looped.)
+  const once = !!sound && (isQuran(sound) || ((!!partSound || !!reel || fill) && ["spiritual", "wisdom", "rawaei"].includes(sound.cat)));
   const quranHold = once;
   // (Logged, 2026-11-29: which sound each film got — the parts keep no record of it, and Gemini's
   // choices are checked in Vercel's logs: «film-sound».)

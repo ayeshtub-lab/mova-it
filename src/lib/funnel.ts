@@ -9,7 +9,7 @@
 // (src/lib/status-pilot.ts). These are kept apart from the cards' own steps.
 // (2026-11-28) «reel_made» / «reel_share» / «reel_save»: «✨ حالة بكبسة» (src/server/reel.ts) — names
 // of their own, so the «🎬 فيديو للحالة» test's «video_download» stays clean.
-export function track(event: "sign_up" | "sign_in_start" | "publish_shot" | "card_sent" | "save_shot" | "save_card" | "share_shot" | "status_open" | "status_saved" | "video_download" | "reel_made" | "reel_share" | "reel_save", params?: Record<string, string>) {
+export function track(event: "sign_up" | "sign_in_start" | "publish_shot" | "card_sent" | "save_shot" | "save_card" | "share_shot" | "status_open" | "status_saved" | "video_download" | "reel_made" | "reel_share" | "reel_save" | "reel_sound" | "film_sound", params?: Record<string, string>) {
   try {
     (window as Window & { gtag?: (...args: unknown[]) => void }).gtag?.("event", event, params);
   } catch {}

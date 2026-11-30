@@ -11,6 +11,7 @@ import { buildMontageVideo } from "@/server/montage/render";
 import { callGemini, screeningEnabled } from "@/server/screening";
 import { ffmpeg } from "@/server/ffmpeg";
 import { videoTestTopic } from "@/lib/video-test";
+import { resolveSound } from "@/server/sound-resolve";
 
 // «✨ حالة بكبسة» (his idea and «ابنيها الان», 2026-11-28): a member makes a ready status video from
 // THEIR OWN shots in a moment with one tap — no editing. Zawmo picks the best of them (up to six),
@@ -26,7 +27,7 @@ import { videoTestTopic } from "@/lib/video-test";
 const STYLE = "reel-4"; // (reel-4: no emoji in the opening card — the font draws a box)
 
 export class ReelError extends Error {
-  constructor(public code: "not_found" | "too_short" | "failed") {
+  constructor(public code: "not_found" | "too_short" | "failed" | "sound_length") {
     super(code);
   }
 }
@@ -163,14 +164,24 @@ export async function canReel(userId: string, momentId: string) {
 // Makes (or finds, when the same shots and sound were made into one already) the member's status
 // video. From a public moment it is public at once: its own page /r/ID and the video sitemap.
 // Answers a short-lived link to the file, its line, and its page when public.
-export async function makeReel(user: User, code: string, host: string) {
+// `chosen` (2026-11-30, his «يعطي مجال للأشخاص يغيروا الصوت لما يحطه جيمناي وما يعجبهم»): a
+// sound the member picked instead of Gemini's — the same line as their last reel here, a new film.
+export async function makeReel(user: User, code: string, host: string, chosen?: string) {
   const { moment, shots, plan: planned } = await reelShots(user, code);
-  const idea = await reelIdea(moment.title, shots);
+  let idea: { sound: Choice; line: string };
+  if (chosen) {
+    const sound = await resolveSound(chosen);
+    if (!sound) throw new ReelError("not_found");
+    if (WHOLE.has(sound.cat) && (sound.seconds < REEL_MIN_SECONDS - 1 || sound.seconds > REEL_MAX_SECONDS)) throw new ReelError("sound_length");
+    const last = await db.reel.findFirst({ where: { userId: user.id, momentId: moment.id }, orderBy: { createdAt: "desc" }, select: { line: true } });
+    idea = { sound: { key: sound.key, cat: sound.cat, name: sound.en, seconds: sound.seconds }, line: last?.line ?? (await reelIdea(moment.title, shots)).line };
+  } else idea = await reelIdea(moment.title, shots);
   let plan = planned;
   if (WHOLE.has(idea.sound.cat)) {
     // (A verse: a breath after it — the film holds its last frame; spoken words: just their length.)
     const fitted = fitPlan(shots, planned, Math.min(REEL_MAX_SECONDS, idea.sound.seconds + (idea.sound.cat === "quran" ? 0.8 : 0.2)));
     if (fitted) plan = fitted;
+    else if (chosen) throw new ReelError("sound_length");
     else idea.sound = { key: "m01", cat: "calm", name: "calm", seconds: 30 };
   }
   const key = createHash("sha256").update(JSON.stringify([STYLE, shots.map((s) => [s.id, s.filter, s.muteOriginal]), plan, idea.sound.key])).digest("hex").slice(0, 24);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { track } from "@/lib/funnel";
+import { SoundPicker, type SoundLabels } from "@/app/SoundPicker";
 
 export type StatusReelLabels = {
   title: string; // «✨ حالة بكبسة»
@@ -16,29 +17,37 @@ export type StatusReelLabels = {
   failed: string;
   tooShort: string;
   busy: string; // rate limited
+  changeSound: string; // «🎵 غيّر الصوت»
+  changing: string;
+  soundLength: string;
 };
 
 // «✨ حالة بكبسة» (src/server/reel.ts): on a moment where the member has 2+ shots of their own, one
 // tap makes a status video from them — best shots, a sound from Zawmo's library, a short line —
 // then «📲 حطّه حالة» (the phone's share sheet, straight to WhatsApp) or «⬇️ احفظ». The video plays
 // here first. Only the member sees this; nothing on the public page changes.
-export function StatusReel({ code, labels }: { code: string; labels: StatusReelLabels }) {
+// «🎵 غيّر الصوت» (2026-11-30): Gemini's sound not to their liking — they pick another from the
+// library and the same video is made again with it.
+export function StatusReel({ code, labels, soundLabels, locale }: { code: string; labels: StatusReelLabels; soundLabels: SoundLabels; locale: string }) {
   const [state, setState] = useState<"idle" | "working" | "ready" | "failed">("idle");
   const [problem, setProblem] = useState("");
   const [video, setVideo] = useState<{ url: string; line: string; page: string | null } | null>(null);
   const file = useRef<File | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [changing, setChanging] = useState(false);
 
   useEffect(() => () => { if (video) URL.revokeObjectURL(video.url); }, [video]);
 
-  async function make() {
+  async function make(soundKey?: string) {
     if (state === "working") return;
     setState("working");
+    setChanging(!!soundKey);
     setProblem("");
     try {
-      const res = await fetch(`/api/moments/${code}/reel`, { method: "POST" });
+      const res = await fetch(`/api/moments/${code}/reel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(soundKey ? { soundKey } : {}) });
       const d = (await res.json().catch(() => ({}))) as { url?: string; line?: string; page?: string | null; error?: string };
       if (!res.ok || !d.url) {
-        setProblem(res.status === 429 ? labels.busy : d.error === "too_short" ? labels.tooShort : labels.failed);
+        setProblem(res.status === 429 ? labels.busy : d.error === "too_short" ? labels.tooShort : d.error === "sound_length" ? labels.soundLength : labels.failed);
         setState("failed");
         return;
       }
@@ -46,7 +55,7 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
       file.current = new File([blob], `zawmo-${code}.mp4`, { type: "video/mp4" });
       setVideo({ url: URL.createObjectURL(blob), line: d.line ?? "", page: d.page ?? null });
       setState("ready");
-      track("reel_made", { moment: code });
+      track(soundKey ? "reel_sound" : "reel_made", { moment: code });
     } catch {
       setProblem(labels.failed);
       setState("failed");
@@ -90,7 +99,7 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
       {state === "working" ? (
         <div className="flex flex-col items-center gap-2 py-4 text-center" role="status">
           <span className="h-10 w-10 animate-spin rounded-full border-4 border-line border-t-accent" aria-hidden />
-          <span className="font-bold">{labels.working}</span>
+          <span className="font-bold">{changing ? labels.changing : labels.working}</span>
           <span className="text-xs text-muted">{labels.workingSub}</span>
         </div>
       ) : state === "ready" && video ? (
@@ -104,6 +113,9 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
               {labels.save}
             </button>
           </div>
+          <button type="button" onClick={() => setPicking(true)} className="min-h-11 rounded-full border-2 border-line px-4 text-sm font-bold">
+            {labels.changeSound}
+          </button>
           {video.page && (
             <a href={video.page} className="text-center text-sm font-bold text-secondary">
               {labels.page}
@@ -112,7 +124,7 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
         </>
       ) : (
         <>
-          <button type="button" onClick={make} className="min-h-12 rounded-full bg-accent px-4 font-bold text-white">
+          <button type="button" onClick={() => make()} className="min-h-12 rounded-full bg-accent px-4 font-bold text-white">
             {labels.make}
           </button>
           {problem && (
@@ -121,6 +133,18 @@ export function StatusReel({ code, labels }: { code: string; labels: StatusReelL
             </span>
           )}
         </>
+      )}
+      {picking && (
+        <SoundPicker
+          locale={locale}
+          labels={soundLabels}
+          initialKey={null}
+          onSave={(key) => {
+            setPicking(false);
+            if (key) void make(key);
+          }}
+          onClose={() => setPicking(false)}
+        />
       )}
     </section>
   );

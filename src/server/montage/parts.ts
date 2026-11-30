@@ -247,7 +247,8 @@ export async function duePart(momentId: string, now = new Date()) {
       await db.montage.updateMany({ where: { momentId, part, status: "READY" }, data: { status: "FAILED", error: "emptied" } });
       continue;
     }
-    return { part, shots: kept, seconds: stretch(kept, await remakeSeconds(kept)), title: made.title ?? (await partTitle(moment.title, part, kept.map((s) => s.id))), remake: true };
+    // (A sound its owner picked by hand stays with it: «🎵 غيّر الصوت».)
+    return { part, shots: kept, seconds: stretch(kept, await remakeSeconds(kept)), title: made.title ?? (await partTitle(moment.title, part, kept.map((s) => s.id))), remake: true, soundKey: made.soundKey };
   }
 
   // A moment's first part waits for MIN_ANGLES shots (as its one film always did).
@@ -266,7 +267,7 @@ export async function duePart(momentId: string, now = new Date()) {
     next.seconds = stretch(next.shots, next.seconds);
     if (partLength(next.seconds) < MIN_SECONDS) return null;
   }
-  return { part, shots: next.shots, seconds: next.seconds, title: await partTitle(moment.title, part, next.shots.map((s) => s.id)), remake: false };
+  return { part, shots: next.shots, seconds: next.seconds, title: await partTitle(moment.title, part, next.shots.map((s) => s.id)), remake: false, soundKey: null as string | null };
 }
 
 // Every 30 minutes (cron «montages»): ONE part made across the whole site — the most recently
@@ -284,7 +285,7 @@ export async function makeDuePart(host: string, now = new Date()) {
     const due = await duePart(id, now);
     if (!due) continue;
     const montage = await db.montage.create({
-      data: { momentId: id, part: due.part, title: due.title, angleIds: due.shots.map((s) => s.id), signature: `${PART_STYLE}:part-${due.part}-${due.shots.map((s) => s.id).join(",")}`.slice(0, 190), soundKey: null },
+      data: { momentId: id, part: due.part, title: due.title, angleIds: due.shots.map((s) => s.id), signature: `${PART_STYLE}:part-${due.part}-${due.shots.map((s) => s.id).join(",")}`.slice(0, 190), soundKey: due.soundKey ?? null },
     });
     // The sounds the moment's other parts carry: this one takes another.
     const sisters = await db.montage.findMany({ where: { momentId: id, part: { not: null, notIn: [due.part] }, status: "READY", bedKey: { not: null } }, select: { bedKey: true } });
@@ -401,4 +402,34 @@ export async function sitemapParts() {
     out.push({ code: m.moment.code, part: m.part!, title: await partTitle(m.moment.title, m.part!, m.angleIds), titleEn: await partTitleEn(m.moment.titleEn, m.part!, m.angleIds), durationSec: m.durationSec, at: m.finishedAt ?? m.createdAt, poster: m.angleIds[0] ?? null });
   }
   return out;
+}
+
+// «🎵 غيّر الصوت» for a part (2026-11-30, his «يعطي مجال للأشخاص يغيروا الصوت لما يحطه جيمناي وما
+// يعجبهم»): the moment's owner picks another sound from the library; the part is made again with
+// the same shots under it (in the background — a minute or two), its page and address the same.
+// A verse or spoken words are heard whole, so only those up to 45 seconds.
+export class PartSoundError extends Error {
+  constructor(public code: "not_found" | "forbidden" | "sound_length" | "busy") {
+    super(code);
+  }
+}
+
+export async function rechoosePartSound(user: { id: string; isAdmin: boolean }, code: string, part: number, soundKey: string) {
+  const moment = await db.moment.findUnique({ where: { code }, select: { id: true, creatorId: true, status: true } });
+  if (!moment || moment.status !== "ACTIVE") throw new PartSoundError("not_found");
+  if (moment.creatorId !== user.id && !user.isAdmin) throw new PartSoundError("forbidden");
+  const rows = (await db.montage.findMany({ where: { momentId: moment.id, part: { not: null } }, orderBy: { createdAt: "desc" } })).filter(alive);
+  if (rows.some((r) => r.status !== "READY")) throw new PartSoundError("busy");
+  const made = rows.find((r) => r.part === part);
+  if (!made) throw new PartSoundError("not_found");
+  const sound = await resolveSound(soundKey);
+  if (!sound) throw new PartSoundError("not_found");
+  if ((isQuran(sound) || ["spiritual", "wisdom", "rawaei"].includes(sound.cat)) && sound.seconds > 45) throw new PartSoundError("sound_length");
+  const kept = (await liveShots(moment.id)).filter((s) => made.angleIds.includes(s.id));
+  if (kept.length < 2) throw new PartSoundError("not_found");
+  const seconds = stretch(kept, await remakeSeconds(kept));
+  const montage = await db.montage.create({
+    data: { momentId: moment.id, part, title: made.title, angleIds: kept.map((s) => s.id), signature: `${PART_STYLE}:part-${part}-${kept.map((s) => s.id).join(",")}`.slice(0, 190), soundKey: sound.key },
+  });
+  return { montageId: montage.id, plan: seconds, cards: withCards(seconds) };
 }
