@@ -84,7 +84,9 @@ function hash(text: string) {
 }
 
 // The pool, once per film: the library's lists, and the members' sounds a curator put in them.
-export async function fillPicker(solemn: boolean) {
+// `avoid`: the sounds the moment's other parts already carry (2026-11-30, his «نوّعها»: one verse
+// under all seven parts of «سماء اليوم») — left out while anything else fits.
+export async function fillPicker(solemn: boolean, avoid: string[] = []) {
   const curated = await db.userSound
     .findMany({ where: { status: "public", shared: true, category: { in: [...LISTS] }, path: { not: null } }, select: { key: true, name: true, category: true, seconds: true } })
     .catch(() => []);
@@ -111,7 +113,7 @@ ${text.replace(/#\S+/g, "").replace(/"""/g, "").slice(0, 1800)}
 Choose the ONE sound from the list that fits these pictures BEST, as a thoughtful film editor would:
 - food, sweets, coffee, a table, home, family: a calm warm melody (oud, guitar, a cozy tune) — never fire, fireworks, water, birds or weather sounds;
 - the sea: waves and gulls; a garden, flowers, trees: birds or a breeze; rain: rain; a fire or a barbecue only if a fire is clearly in the pictures;
-- a wedding or celebration: the daf; a verse of the Quran only when the pictures are about nature, the sky, the sea, faith or a mosque, and the verse speaks of it — never for food, parties or jokes;
+- a wedding or celebration: the daf; a verse of the Quran only when the pictures are about nature, the sky, the sea, faith or a mosque, and the verse speaks of it — never for food, parties, jokes, animals or pets, things and products (perfume, make-up, clothes, crafts), cars, or an album of mixed everyday things;
 - a duaa, remembrance, wise or warm spoken words («rawaei», «wisdom», «spiritual») for a quiet, tender or reflective moment (a mother, prayer, the sky at dusk, a memory) whose words fit the pictures — never for food, parties or jokes;
 - prefer one not already used in this film.
 
@@ -140,7 +142,9 @@ Answer only JSON: {"key":"<one key from the list>"}`;
   return async function pick(shot: { id: string; scene: string | null; aiText: string | null }, momentTitle: string, last: string | null, seed = shot.id, length?: number): Promise<Sound | null> {
     const text = `${SCENE_WORDS[shot.scene ?? ""] ?? ""} ${shot.aiText ?? ""} ${momentTitle}`;
     const rainy = /مطر|شتاء|شتا/.test(text) || shot.scene === "rain";
-    const open = pool.filter((s) => s.key !== last && (rainy || !WEATHER.test(s.words)) && (!length || !(s.cat === "quran" || SPOKEN.has(s.cat)) || (s.seconds ?? 0) <= length + 4));
+    const fits = pool.filter((s) => s.key !== last && (rainy || !WEATHER.test(s.words)) && (!length || !(s.cat === "quran" || SPOKEN.has(s.cat)) || (s.seconds ?? 0) <= length + 4));
+    const fresh0 = fits.filter((s) => !avoid.includes(s.key));
+    const open = fresh0.length ? fresh0 : fits;
     const asked = await ask(text, momentTitle, open);
     if (asked) {
       used.add(asked.key);

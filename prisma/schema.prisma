@@ -607,6 +607,10 @@ model Montage {
   part        Int?
   title       String?
   soundKey    String? // library sound mixed under the whole montage
+  // A part's own sound, the one Gemini chose for it (2026-11-30): its sisters choose others, so a
+  // moment's parts don't all carry the same verse. (Not `soundKey`: that one is a sound picked by
+  // hand, and a part made again chooses afresh.)
+  bedKey      String?
   videoUrl    String?
   durationSec Float?
   error       String?

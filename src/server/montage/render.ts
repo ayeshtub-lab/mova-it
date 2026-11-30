@@ -357,6 +357,8 @@ type MontageInput = {
   // A part: every silent photo gets a sound of its own from Zawmo's library — a different one
   // from the photo before it (one sound under them all grew dull, the owner said, 2026-10-15).
   fill?: boolean;
+  // The sounds the moment's other parts carry: this part picks another (./fill-sounds.ts).
+  avoid?: string[];
   // «✨ حالة بكبسة» (src/server/reel.ts): one member's video — its own line under the title and on
   // each shot («بعدسة …»), instead of a moment film's «٥ زوايا · ٣ أشخاص» and «زاوية ٢ من ٥».
   reel?: { meta: string; label: string };
@@ -380,7 +382,7 @@ export class PartialFilm extends Error {
 // Builds the film in `dir`: an opening title, every shot moving (photos drift and zoom,
 // videos play) under the Zawmo frame, flowing into each other, a closing card with the
 // link, and a sound under it all. Returns the file and its length in seconds.
-export async function buildMontageVideo({ moment, angles: ordered, participants, soundKey, siteHost, kicker, stopAt, plan, bed: bedAll, cards = true, fill = false, reel }: MontageInput, dir: string) {
+export async function buildMontageVideo({ moment, angles: ordered, participants, soundKey, siteHost, kicker, stopAt, plan, bed: bedAll, cards = true, fill = false, avoid = [], reel }: MontageInput, dir: string) {
   const story = moment.kind === "STORY";
   const arabic = isArabic(moment.title);
   const dict = arabic ? ar : en;
@@ -415,7 +417,7 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
   // ./fill-sounds.ts; the shots with a sound of their own keep it, the bed going quiet there.)
   const silentPhotos = ordered.filter((a) => a.mediaType !== "VIDEO" && !a.soundKey);
   const bedShot = { id: moment.id, scene: mostCommon(ordered.map((a) => a.scene)), aiText: (silentPhotos.length ? silentPhotos : ordered).map((a) => a.aiText ?? "").join(" ") };
-  const picker = fill && !soundKey && !story ? await fillPicker(SOLEMN_WORDS.test(moment.title)) : null;
+  const picker = fill && !soundKey && !story ? await fillPicker(SOLEMN_WORDS.test(moment.title), avoid) : null;
   // (Seeded by the part's own first shot too, so each part of a moment has its own sound.)
   // (About how long the film runs, so a verse or spoken words don't outlast it by much.)
   const estimate = plan ? plan.reduce((a, b) => a + b, 0) + (cards ? INTRO_SECONDS + OUTRO_SECONDS : 0) - TRANSITION * (plan.length + 1) : undefined;
@@ -608,11 +610,11 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
   // The film is made: its kept pieces are no longer needed.
   if (stopAt) await Promise.all(pieces.map((p) => del(p).catch(() => {})));
   void made;
-  return { output, total };
+  return { output, total, bedKey: partSound?.key ?? null };
 }
 
 // Renders a queued montage end to end and records the outcome on its row.
-export async function renderMontage(montageId: string, siteHost: string, parts: { plan?: number[]; bed?: boolean; cards?: boolean; fill?: boolean } = {}) {
+export async function renderMontage(montageId: string, siteHost: string, parts: { plan?: number[]; bed?: boolean; cards?: boolean; fill?: boolean; avoid?: string[] } = {}) {
   const montage = await db.montage.update({ where: { id: montageId }, data: { status: "RENDERING" }, include: { moment: true } });
   const dir = await mkdtemp(join(tmpdir(), "mova-montage-"));
   try {
@@ -628,7 +630,7 @@ export async function renderMontage(montageId: string, siteHost: string, parts: 
     // over the opening title.)
     const plan = parts.plan && ordered.length === montage.angleIds.length ? parts.plan : undefined;
     const kicker = montage.part ? `الجزء ${montage.part.toLocaleString("ar-EG")}` : undefined;
-    const { output, total } = await buildMontageVideo({ moment: montage.moment, angles: ordered, participants, soundKey: montage.soundKey, siteHost, kicker, stopAt: Date.now() + 7 * 60_000, plan, bed: parts.bed, cards: parts.cards, fill: parts.fill }, dir);
+    const { output, total, bedKey } = await buildMontageVideo({ moment: montage.moment, angles: ordered, participants, soundKey: montage.soundKey, siteHost, kicker, stopAt: Date.now() + 7 * 60_000, plan, bed: parts.bed, cards: parts.cards, fill: parts.fill, avoid: parts.avoid }, dir);
 
     const path = `m/${montage.moment.id}/montage-${montage.id}.mp4`;
     await put(path, await readFile(output), { access: "private", contentType: "video/mp4", addRandomSuffix: false, allowOverwrite: true });
@@ -639,7 +641,7 @@ export async function renderMontage(montageId: string, siteHost: string, parts: 
     }
     await db.montage.update({
       where: { id: montage.id },
-      data: { status: "READY", videoUrl: path, durationSec: Math.round(total * 10) / 10, finishedAt: new Date() },
+      data: { status: "READY", videoUrl: path, durationSec: Math.round(total * 10) / 10, finishedAt: new Date(), bedKey },
     });
   } catch (error) {
     await db.montage.update({
