@@ -16,6 +16,8 @@ import { isHubTag, numberFirst } from "@/lib/tag-hub";
 import { normalizeTag } from "@/lib/hashtags";
 import { blockedIdsFor } from "@/server/moderation";
 import { tagFamily, tagHub } from "@/server/tag-hub";
+import { topicLinkFor } from "@/server/videos";
+import { TagFaq, tagFaq } from "./TagFaq";
 
 // What a visitor sees (and a search engine): the same list for everyone not signed in.
 // A family's main page (src/lib/tag-twins.ts) lists its twins' moments too; a twin, its own.
@@ -98,6 +100,13 @@ export default async function TagPage({ params }: PageProps<"/tag/[tag]">) {
       ]
         .filter(Boolean)
         .join(" ")
+    : null;
+
+  // «❓ أسئلة بتتكرر» (2026-11-30): a collection page's main page only, with its real numbers.
+  // (Its words without «صور» and «حقيقية»: «هل صور كوب قهوة هاي حقيقية؟».)
+  const faqWords = hubbed && hub && hub.shots >= 3 ? tagPhrase(tag, locale).replace(/^صور[ةه]?\s+/, "").replace(/\s+حقيقي[ةه]?$/, "").trim() || null : null;
+  const faq = faqWords
+    ? tagFaq({ bare: faqWords, shots: plural(locale, dict.plurals.eventShots, hub!.shots), people: plural(locale, dict.plurals.people, hub!.people), video: await topicLinkFor(faqWords) })
     : null;
 
   return (
@@ -183,6 +192,7 @@ export default async function TagPage({ params }: PageProps<"/tag/[tag]">) {
             </ul>
           </nav>
         )}
+        {faq && <TagFaq items={faq} />}
         {/* «⭐ تحت أضواء زاومو»: a shot in the spotlight — one on this topic first — for people only. */}
         <SpotAside tags={[tag]} labels={dict.homePin} />
       </main>
