@@ -210,7 +210,8 @@ async function partTitle(momentTitle: string, part: number, shotIds: string[], k
 
 // What a moment needs next, if anything: a part to remake (one of its shots is gone), or a new part
 // from the shots no part has yet. Null when nothing is due.
-export async function duePart(momentId: string, now = new Date()) {
+// `remakes: false`: only a new part (makeDuePart looks for those first).
+export async function duePart(momentId: string, now = new Date(), { remakes = true } = {}) {
   const moment = await db.moment.findUnique({ where: { id: momentId }, select: { id: true, title: true, kind: true, status: true } });
   if (!moment || moment.kind === "STORY" || moment.kind === "DAILY" || moment.status !== "ACTIVE") return null;
   // «📖 سور من القرآن» (his 20/11): pages of the mushaf never go into parts — each page has its own
@@ -247,6 +248,7 @@ export async function duePart(momentId: string, now = new Date()) {
       await db.montage.updateMany({ where: { momentId, part, status: "READY" }, data: { status: "FAILED", error: "emptied" } });
       continue;
     }
+    if (!remakes) continue;
     // (A sound its owner picked by hand stays with it: «🎵 غيّر الصوت».)
     return { part, shots: kept, seconds: stretch(kept, await remakeSeconds(kept)), title: made.title ?? (await partTitle(moment.title, part, kept.map((s) => s.id))), remake: true, soundKey: made.soundKey };
   }
@@ -271,7 +273,9 @@ export async function duePart(momentId: string, now = new Date()) {
 }
 
 // Every 30 minutes (cron «montages»): ONE part made across the whole site — the most recently
-// active moments first. Returns the montage made, or null.
+// active moments first. A NEW part before any remake (his «قدّمها», 2026-12-01): with 147 parts
+// being made again in a new style, KBVK9C/FW3FA3/PCF4EU/MPDKFR waited days for their first film
+// behind the remakes of busier moments. Returns the montage made, or null.
 export async function makeDuePart(host: string, now = new Date()) {
   const moments = await db.moment.findMany({
     where: { kind: { in: ["EVERYDAY", "BIG"] }, status: "ACTIVE", angles: { some: { status: "READY" } } },
@@ -279,11 +283,26 @@ export async function makeDuePart(host: string, now = new Date()) {
     select: { id: true },
     take: 200,
   });
+  type Choice = { id: string; due: NonNullable<Awaited<ReturnType<typeof duePart>>> } | null;
+  let chosen: Choice = null;
+  let remake: Choice = null;
   for (const { id } of moments) {
     // (A moment whose parts keep failing waits: never a retry loop.)
     if (await partsFailing(id, now)) continue;
-    const due = await duePart(id, now);
-    if (!due) continue;
+    const fresh = await duePart(id, now, { remakes: false });
+    if (fresh) {
+      chosen = { id, due: fresh };
+      break;
+    }
+    // (The first remake due, made when no moment needs a new part.)
+    if (!remake) {
+      const again = await duePart(id, now);
+      if (again) remake = { id, due: again };
+    }
+  }
+  chosen ??= remake;
+  if (chosen) {
+    const { id, due } = chosen;
     const montage = await db.montage.create({
       data: { momentId: id, part: due.part, title: due.title, angleIds: due.shots.map((s) => s.id), signature: `${PART_STYLE}:part-${due.part}-${due.shots.map((s) => s.id).join(",")}`.slice(0, 190), soundKey: due.soundKey ?? null },
     });
