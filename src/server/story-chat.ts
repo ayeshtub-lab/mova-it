@@ -1,0 +1,357 @@
+import type { Prisma, User } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { cleanNote, STORY_MIN_WORDS, storyWords } from "@/lib/shot-note";
+import { isScene, SCENES } from "@/lib/scenes";
+import { AngleError, setShotNote } from "@/server/angles";
+import { viewUrl } from "@/server/media";
+import { callGemini, pictureBase64, screeningEnabled } from "@/server/screening";
+
+// «💬 زاومو AI» — his idea, 2/12 (reports/story-chat-design.md): right after a member's public photos
+// go up, Gemini looks at them and opens a short, warm chat in their dialect about the best one
+// («ما شاء الله على هالمنظر! هاد تصويرك؟»). A few questions — how they made it, where, when, what
+// it's called — and the answers become the shot's story (Angle.note), in THEIR words, shown to them
+// first: it goes up only when they tap «✅ انشرها» (or edit it and then publish). Stories are what
+// bring a shot to Google (34% of shots with one got impressions vs 2% without, 27/11).
+//
+// His rules: public shots only; small sheet at the bottom; «انشرها» or «عدّل» only (no «cancel»);
+// ✕ closes it; 6 messages a photo to start with; it answers the member's questions about the photo's
+// subject in a few lines (health: and see a vet/specialist); never leaves the photo's story; called
+// «زاومو AI» so it's plain it is AI. Mine: it never invents, its own answers never go into the story,
+// nothing is published without the tap, and a chat left half-way with enough words becomes a draft
+// offered once on the next visit.
+//
+// Off unless STORY_CHAT says so: "admins" (his own test first), "all" (every member), else off.
+
+export const MAX_TURNS = 6; // the member's messages per photo (his: 6 first, maybe 20 later)
+export const CHATS_PER_DAY = 5; // per member: Gemini costs (~$0.011 a chat, 2/12)
+export const DRAFT_MIN_WORDS = 12; // left half-way: enough of their words to make a story from
+export const MESSAGE_MAX = 400; // characters in one message of theirs
+const FRESH_MS = 12 * 3600_000; // shots this recent open the chat by themselves
+const PICK_DAYS = 30; // shots offered by the button
+const BATCH = 4; // at most this many pictures shown to Gemini to pick the best
+
+export type ChatMessage = { by: "ai" | "me"; text: string };
+export type ChatShot = { id: string; src: string | null; video: boolean; draft?: boolean };
+
+export function storyChatMode(): "off" | "admins" | "all" {
+  const v = (process.env.STORY_CHAT ?? "").trim().toLowerCase();
+  return v === "all" || v === "admins" ? v : "off";
+}
+
+export function storyChatFor(user: Pick<User, "isAdmin" | "isGuest"> | null | undefined) {
+  if (!user || user.isGuest || !screeningEnabled()) return false;
+  const mode = storyChatMode();
+  return mode === "all" || (mode === "admins" && user.isAdmin);
+}
+
+export class ChatError extends Error {
+  constructor(public code: "off" | "not_found" | "daily_limit" | "finished" | "empty" | "failed" | "note_blocked" | "note_failed", public hint?: string) {
+    super(code);
+  }
+}
+
+// A public shot of theirs, up and checked, without a story yet.
+const ownPublic = (userId: string) =>
+  ({
+    contributorId: userId,
+    status: "READY",
+    screening: "allowed",
+    moment: { visibility: "PUBLIC", status: "ACTIVE" },
+    AND: [{ OR: [{ note: null }, { note: "" }] }],
+  }) satisfies Prisma.AngleWhereInput;
+
+const shotSelect = { id: true, mediaType: true, smallPath: true, thumbPath: true, mediaPath: true, uploadedAt: true, momentId: true, scene: true, aiTitle: true, aiText: true, seenText: true, moment: { select: { title: true } }, place: { select: { nameAr: true } } } as const;
+export type Shot = Prisma.AngleGetPayload<{ select: typeof shotSelect }>;
+
+const picturePath = (s: Pick<Shot, "mediaType" | "smallPath" | "thumbPath" | "mediaPath">) => s.smallPath ?? s.thumbPath ?? (s.mediaType === "PHOTO" ? s.mediaPath : null);
+
+// Shots that just went up and no chat has looked at yet: the newest of them, from one moment.
+export async function freshShots(user: Pick<User, "id">, now = new Date()) {
+  const last = await db.storyChat.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const since = new Date(Math.max(now.getTime() - FRESH_MS, last?.createdAt.getTime() ?? 0));
+  const shots = await db.angle.findMany({ where: { ...ownPublic(user.id), uploadedAt: { gt: since }, storyChat: { is: null } }, orderBy: { uploadedAt: "desc" }, take: 12, select: shotSelect });
+  if (!shots.length) return [];
+  return shots.filter((s) => s.momentId === shots[0].momentId).slice(0, BATCH);
+}
+
+// What the page needs on load (no Gemini here): is the chat on, is there something just uploaded to
+// open it for, or a story left as a draft to offer once.
+export async function chatState(user: User, now = new Date()) {
+  if (!storyChatFor(user)) return { on: false as const };
+  const draft = await db.storyChat.findFirst({
+    where: { userId: user.id, status: "draft", shownAt: null, draft: { not: null }, angle: ownPublic(user.id) },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, draft: true, angle: { select: shotSelect } },
+  });
+  if (draft) {
+    await db.storyChat.update({ where: { id: draft.id }, data: { shownAt: now } });
+    return { on: true as const, draft: { chatId: draft.id, story: draft.draft!, shot: await shotCard(draft.angle) } };
+  }
+  const fresh = await freshShots(user, now);
+  return { on: true as const, fresh: fresh.length > 0 };
+}
+
+async function shotCard(s: Shot, draft = false): Promise<ChatShot> {
+  return { id: s.id, src: await viewUrl(picturePath(s)), video: s.mediaType === "VIDEO", ...(draft ? { draft } : {}) };
+}
+
+// The button: their public shots of the last month without a story (drafts first), to pick one.
+export async function pickable(user: User, now = new Date()) {
+  if (!storyChatFor(user)) throw new ChatError("off");
+  const shots = await db.angle.findMany({
+    where: { ...ownPublic(user.id), uploadedAt: { gt: new Date(now.getTime() - PICK_DAYS * 86400_000) }, NOT: { storyChat: { is: { status: "published" } } } },
+    orderBy: { uploadedAt: "desc" },
+    take: 12,
+    select: { ...shotSelect, storyChat: { select: { status: true } } },
+  });
+  const cards = await Promise.all(shots.map((s) => shotCard(s, s.storyChat?.status === "draft")));
+  return cards.sort((a, b) => Number(!!b.draft) - Number(!!a.draft));
+}
+
+// ——— Gemini ———
+
+const PERSONA = `You are «زاومو AI», the warm helper inside Zawmo — an Arab family app of REAL photos and videos people took themselves (not AI, not from the internet).
+You are chatting with a member about ONE of their own public photos or videos, to help them tell its story. Their story will appear under it, in their own words, and helps people who search Google find it.
+
+What matters, in order:
+1. They ENJOY it. Warm, genuine, light, a little playful. Praise only what you CLEARLY see (never name a detail you are not sure of), specific and short (one compliment per message at most, never exaggerated, never generic like "صورة رائعة").
+2. A real story with ONE useful thing from THEIR experience: how they did it, a tip, where/when it's best.
+3. The exact words people search for, asked for naturally: the precise name of the thing (variety, breed, dish name, kind of flower), the place (village/city/public spot — never a home address), the season or month, the method.
+
+How you write:
+- Levantine Arabic (شامي) by default; once they write, mirror THEIR dialect (Egyptian, Gulf, Iraqi, Maghrebi…). Never formal Arabic (فصحى). If they write English, answer in English.
+- Never guess their gender: speak neutrally (or plural) until their own words show it.
+- 1–2 short sentences, at most ~30 words. ONE question per message, easy to answer in a few words. One emoji at most.
+- By what the picture shows:
+  • how-to (plants and gardening, cooking, sweets, baking, crafts, sewing, DIY, raising animals): ask them to teach it — «علّمنا كيف…», what helped; before you finish, ask for «السر» or one tip for someone who wants to try it (it makes them feel like the expert they are, and it is what people search for).
+  • mood (coffee, tea, sky, clouds, rain, snow, sunset, sea, nature, night, the moon): the feeling (رواق، هدوء، دفا), where (public place), when (season, hour), what made it special.
+  • food: its name, who taught them, the occasion, the secret.
+  • places: which place, what's special there, the best time to go.
+  • events and gatherings: the occasion and what was special — never people's names.
+- Ask, never assume: if you're not sure it's theirs (a pet, a plant, a dish, a place), ASK («شو قصة هالقطة الحلوة؟», not «قطتك حلوة»).
+
+Never:
+- ask for or repeat names of people, faces, children, a home address, phone numbers, accounts; nothing about religion or politics.
+- pretend to be human; invent facts about their photo.
+If THEY ask you something about the photo's subject (care, growing, cooking, where to find…): answer in 1–3 short sentences with sure, common, safe knowledge, then go back to the story. Health of an animal, a plant or a person: general advice and «الأحسن تراجع بيطري / مختص». Never medicine names, doses or a diagnosis.
+If they go off the photo's story (anything else at all): gently bring them back — «خلّينا بحكاية صورتك 😊» — without answering it.`;
+
+function contextOf(s: Shot) {
+  const scene = isScene(s.scene) ? SCENES[s.scene].ar : "";
+  return [
+    s.mediaType === "VIDEO" ? "It is a short VIDEO (you see a frame of it)." : "It is a photo.",
+    scene && `What the content check saw: ${scene}.`,
+    s.aiTitle && `Its title: ${s.aiTitle}.`,
+    s.seenText && `Seen in it: ${s.seenText}.`,
+    s.moment?.title && `It is in the moment called «${s.moment.title}».`,
+    s.place?.nameAr && `Place: ${s.place.nameAr}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+const transcript = (messages: ChatMessage[]) => messages.map((m) => `${m.by === "ai" ? "زاومو AI" : "العضو"}: ${m.text}`).join("\n");
+
+// One Gemini call, JSON back. Warm (temperature), quick (little thinking).
+export type Talk = (parts: ({ text: string } | { inline_data: { mime_type: string; data: string } })[]) => Promise<Record<string, unknown> | null>;
+export const geminiTalk: Talk = async (parts) => {
+  const ask = (think: boolean) =>
+    callGemini({
+      purpose: "story-chat",
+      timeoutMs: 30_000,
+      retryTimeout: true, // a slow answer is asked once more (tried 2/12: one of ~25 took over 30 s)
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: { temperature: 0.8, responseMimeType: "application/json", ...(think ? {} : { thinkingConfig: { thinkingLevel: "low" } }) },
+      }),
+    });
+  let res = await ask(false);
+  if (res.status === 400) res = await ask(true);
+  if (!res.ok) return null;
+  const body = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
+  const answer = body?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  try {
+    return JSON.parse(answer) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+};
+
+const line = (v: unknown, max = 400) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+async function picture(s: Shot) {
+  return pictureBase64(await viewUrl(picturePath(s)));
+}
+
+// The three prompts (exported for trying them on real pictures before switching it on).
+export function openPrompt(count: number, shot: Shot) {
+  const many = count > 1;
+  return `${PERSONA}
+
+${many ? `These are ${count} pictures they just shared (numbered). Pick the ONE with the richest story — something they made, grew, cooked or a special place beats a plain view.` : `This is the picture. ${contextOf(shot)}`}
+Write your FIRST message: «أنا زاومو AI 👋» in a few words, one specific compliment on what you see, and ONE easy question to start (answerable in a few words).
+Answer only with JSON: {"pick": <number of the picture, 1 if only one>, "text": "<your message>"}`;
+}
+
+export function replyPrompt(shot: Shot, messages: ChatMessage[], left: number) {
+  return `${PERSONA}
+
+${contextOf(shot)}
+The chat so far:
+${transcript(messages)}
+
+They can write ${left} more message${left === 1 ? "" : "s"}. Their story needs about ${STORY_MIN_WORDS} words or more to earn points; so far they wrote ${storyWords(theirWords(messages))}.
+Write your next message: react warmly to what they just said (if they asked something, answer it briefly first), then ONE easy question that brings out a new detail — the how, the exact name, the place, the season, the feeling. If they gave little, make the next question easier.
+Set "done" to true when there is enough for a good short story (about 3 real details from them), or when they want to stop («خلص»، «بكفي»، «شكرا»، «هيك بس»); then your text is only a short warm thanks like «يا سلام، صار عنا حكاية حلوة! خليني أجمعها…».
+Answer only with JSON: {"text": "<your message>", "done": <true|false>}`;
+}
+
+export function assemblePrompt(shot: Shot, messages: ChatMessage[]) {
+  return `You turn a member's chat answers into the short story shown under their photo on Zawmo, an Arab family app of real photos.
+${contextOf(shot)}
+
+The chat («العضو» is the member, «زاومو AI» is the helper):
+${transcript(messages)}
+
+Write the story from the MEMBER's messages only:
+- First person, THEIR dialect and THEIR words. Only tidy, order and join them into flowing sentences.
+- You may name the subject clearly where they wrote «هاي» or «هو» (the exact name they or the picture make sure of: the dish, the plant, the breed, the place), so a reader — and Google — knows what it is. The main words people would search for (the thing's exact name, the place, the season, the method) should appear naturally, once.
+- NEVER add facts, tips, praise, feelings or words of your own, nor anything the helper said.
+- Leave out people's full names, phone numbers, links and accounts. Family words (ستي، أمي، ابني) are fine.
+- The story must say plainly what the picture shows, with its exact name in the member's words or the picture (e.g. «فنجان قهوة تركية بالهيل», «كعك العيد الأصفر», «وردة جورية»), ideally in the first sentence.
+- Order: what and where/when → how (the know-how) → the feeling. 1 to 4 sentences.
+- If they said too little for a story, return an empty story.
+Answer only with JSON: {"story": "<the story, or empty>"}`;
+}
+
+// ——— the chat ———
+
+// Gemini and the pictures, replaceable in tests (tests/story-chat.integration.ts).
+export type Deps = { talk?: Talk; see?: (shot: Shot) => Promise<string | null> };
+
+const STARTS_PER_DAY = (userId: string, now: Date) => db.storyChat.count({ where: { userId, createdAt: { gt: new Date(now.getTime() - 86400_000) } } });
+
+// Opens a chat: on the shot they picked (the button, «صورة تانية»), or on the best of what they just
+// uploaded (Gemini picks). Returns the first message.
+export async function openChat(user: User, angleId: string | null, { talk = geminiTalk, see = picture }: Deps = {}, now = new Date()) {
+  if (!storyChatFor(user)) throw new ChatError("off");
+  let shots: Shot[];
+  if (angleId) {
+    const s = await db.angle.findFirst({ where: { id: angleId, ...ownPublic(user.id) }, select: shotSelect });
+    if (!s) throw new ChatError("not_found");
+    shots = [s];
+  } else {
+    shots = await freshShots(user, now);
+    if (!shots.length) throw new ChatError("not_found");
+  }
+  // A draft waiting on the shot they picked: straight to it, no new call.
+  const existing = await db.storyChat.findUnique({ where: { angleId: shots[0].id } });
+  if (angleId && existing?.status === "draft" && existing.draft) return { chatId: existing.id, shot: await shotCard(shots[0]), messages: existing.messages as ChatMessage[], story: existing.draft };
+  if ((await STARTS_PER_DAY(user.id, now)) >= CHATS_PER_DAY) throw new ChatError("daily_limit");
+
+  const pictures = (await Promise.all(shots.map(see))).map((data, i) => ({ data, i })).filter((p) => p.data);
+  if (!pictures.length) throw new ChatError("failed");
+  const many = pictures.length > 1;
+  const answer = await talk([
+    {
+      text: openPrompt(pictures.length, shots[0]),
+    },
+    ...pictures.flatMap((p, n) => [...(many ? [{ text: `Picture ${n + 1}:` }] : []), { inline_data: { mime_type: "image/jpeg", data: p.data! } }]),
+  ]);
+  const text = line(answer?.text);
+  if (!text) throw new ChatError("failed");
+  const pick = Math.min(Math.max(Math.round(Number(answer?.pick) || 1), 1), pictures.length);
+  const shot = shots[pictures[pick - 1].i];
+  const messages: ChatMessage[] = [{ by: "ai", text }];
+  const chat = await db.storyChat.upsert({
+    where: { angleId: shot.id },
+    create: { userId: user.id, angleId: shot.id, messages, aiCalls: 1 },
+    update: { status: "open", messages, turns: 0, aiCalls: { increment: 1 }, draft: null, shownAt: null, createdAt: now },
+  });
+  return { chatId: chat.id, shot: await shotCard(shot), messages, story: null as string | null };
+}
+
+async function ownChat(user: User, chatId: string) {
+  const chat = await db.storyChat.findFirst({ where: { id: chatId, userId: user.id }, include: { angle: { select: shotSelect } } });
+  if (!chat) throw new ChatError("not_found");
+  return chat;
+}
+
+// The member's words only, as one text (what a story may be made of).
+const theirWords = (messages: ChatMessage[]) => messages.filter((m) => m.by === "me").map((m) => m.text).join(" ");
+
+// Their answer → the next question, or (enough said, or 6 messages) the story to read and publish.
+export async function reply(user: User, chatId: string, raw: unknown, { talk = geminiTalk, see = picture }: Deps = {}) {
+  if (!storyChatFor(user)) throw new ChatError("off");
+  const chat = await ownChat(user, chatId);
+  if (chat.status !== "open") throw new ChatError("finished");
+  const said = line(raw, MESSAGE_MAX);
+  if (!said) throw new ChatError("empty");
+  const messages = [...(chat.messages as ChatMessage[]), { by: "me" as const, text: said }];
+  const turns = chat.turns + 1;
+  const left = MAX_TURNS - turns;
+  let text = "";
+  let done = left <= 0;
+  if (!done) {
+    const data = await see(chat.angle);
+    const answer = await talk([
+      {
+        text: replyPrompt(chat.angle, messages, left),
+      },
+      ...(data ? [{ inline_data: { mime_type: "image/jpeg", data } }] : []),
+    ]);
+    text = line(answer?.text);
+    done = answer?.done === true;
+    if (!text) text = done ? "يا سلام، صار عنا حكاية حلوة! خليني أجمعها…" : "";
+    if (!text) throw new ChatError("failed");
+  } else text = "يا سلام، صار عنا حكاية حلوة! خليني أجمعها…";
+  messages.push({ by: "ai", text });
+  await db.storyChat.update({ where: { id: chat.id }, data: { messages, turns, aiCalls: { increment: left > 0 ? 1 : 0 } } });
+  if (!done) return { messages, story: null as string | null };
+  const story = await assemble(chat.id, messages, chat.angle, talk);
+  return { messages, story };
+}
+
+// The story, from THEIR messages only: their words and dialect, tidied and joined, the subject's name
+// made clear; nothing of Gemini's own (its answers, praise or tips). Kept as the chat's draft.
+async function assemble(chatId: string, messages: ChatMessage[], shot: Shot, talk: Talk) {
+  const words = theirWords(messages);
+  let story = "";
+  if (storyWords(words) >= 3) {
+    const answer = await talk([
+      {
+        text: assemblePrompt(shot, messages),
+      },
+    ]);
+    story = cleanNote(line(answer?.story, 1000)) ?? "";
+  }
+  await db.storyChat.update({ where: { id: chatId }, data: story ? { status: "draft", draft: story, aiCalls: { increment: 1 } } : { status: "closed", aiCalls: { increment: storyWords(words) >= 3 ? 1 : 0 } } });
+  return story || null;
+}
+
+// ✕, three quiet minutes, or leaving the page: with enough of their words a draft is made (offered
+// once on the next visit), else it just closes. Nothing is ever published from here.
+export async function closeChat(user: User, chatId: string, { talk = geminiTalk }: Deps = {}) {
+  const chat = await ownChat(user, chatId);
+  if (chat.status !== "open") return { story: chat.status === "draft" ? chat.draft : null };
+  const messages = chat.messages as ChatMessage[];
+  if (storyWords(theirWords(messages)) >= DRAFT_MIN_WORDS) return { story: await assemble(chat.id, messages, chat.angle, talk) };
+  await db.storyChat.update({ where: { id: chat.id }, data: { status: "closed" } });
+  return { story: null };
+}
+
+// «✅ انشرها» (as made, or after «✏️ عدّل»): the shot's story, through the same checks as typed words
+// (src/server/angles.ts setShotNote — Gemini's public-words check, no links or numbers). Points
+// follow by themselves (25+ words, src/server/points.ts awardStories).
+export async function publishStory(user: User, chatId: string, raw: unknown) {
+  const chat = await ownChat(user, chatId);
+  if (!cleanNote(raw)) throw new ChatError("empty");
+  try {
+    const { note } = await setShotNote(user, chat.angleId, raw);
+    await db.storyChat.update({ where: { id: chat.id }, data: { status: "published", draft: note } });
+    return { note, words: storyWords(note) };
+  } catch (error) {
+    if (error instanceof AngleError && (error.code === "note_blocked" || error.code === "note_failed")) throw new ChatError(error.code, error.hint);
+    throw error;
+  }
+}

@@ -94,6 +94,7 @@ model User {
   pointEntries         PointEntry[]
   homePins             HomePin[]
   reels                Reel[]
+  storyChats           StoryChat[]
   weeklyWins           WeeklyWinner[]
   maker                Maker?
 
@@ -244,6 +245,7 @@ enum AngleStatus {
 
 model Angle {
   homePins         HomePin[]
+  storyChat        StoryChat?
   id               String       @id @default(cuid())
   momentId         String
   contributorId    String
@@ -1140,4 +1142,28 @@ model Reel {
 
   @@index([userId, createdAt])
   @@index([public, createdAt])
+}
+
+// «💬 زاومو AI» (his idea 2/12, reports/story-chat-design.md): a short warm chat with the owner of a
+// public shot, by Gemini, that ends in the shot's story in the owner's own words (Angle.note, only
+// when they tap «انشرها»). One chat per shot. Kept to count use (opened, answered, finished) and so a
+// story the member left half-way waits as a draft. messages: [{ by: "ai" | "me", text }].
+model StoryChat {
+  id        String    @id @default(cuid())
+  userId    String
+  angleId   String    @unique
+  status    String    @default("open") // open | draft | published | closed
+  messages  Json      @default("[]")
+  turns     Int       @default(0) // the member's messages
+  aiCalls   Int       @default(0)
+  draft     String?
+  shownAt   DateTime? // the draft was offered once on a later visit
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  angle Angle @relation(fields: [angleId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, updatedAt])
 }
