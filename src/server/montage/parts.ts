@@ -31,11 +31,8 @@ const PHOTO = 3.2; // a photo without a sound
 const PHOTO_MAX = 8; // …stretched up to this to fill a part made when things went quiet
 const SOUND_MIN = 3.2; // a photo with a sound stays as long as its sound, within these
 const SOUND_MAX = 14;
-// A part with room left waits for more shots — unless nothing came for this long, then it is
-// made with what there is (a first part needs MIN_ANGLES shots) — but never under 38 seconds: a
-// part is 38 to 40 seconds long (his rule, 2026-10-15); one that can't reach it waits for more.
-const QUIET_MS = 2 * 60 * 60 * 1000;
-const MIN_SECONDS = 38;
+// (Until 2/12 a part with room left was made after two quiet hours, if it reached 38 seconds; new
+// parts are now ten shots — see TEN — and wait for all ten.)
 // A part counts as full from here: a shorter one is never closed just because the next shot is
 // long (that shot waits for a part of its own, and later shots fill this one).
 const FULL_FROM = 38;
@@ -50,6 +47,34 @@ const STALE_MS = 15 * 60 * 1000;
 // was under all seven parts of «سماء اليوم»), and no verse on animals, things or mixed albums —
 // every part made again, one per run.
 const PART_STYLE = "gemini-sound-2";
+// «عشرة» (his 2/12, when Vercel's credit ran low): NEW parts are TEN shots — never made before ten
+// are there, never more — under ONE sound for the whole video (no shot's own sound, no video's own
+// sound), and never past 40 seconds. And a new style no longer makes every old part again: the old
+// parts stay as they are (330 of them were waiting to be remade, one per cron run, ~46% of the
+// server's time). A part is only made again when one of its shots is gone.
+const TEN_STYLE = "ten-1";
+export const TEN = 10;
+// The ten shots' seconds: about 4 each, so the part with its cards is just under 40 seconds — a
+// video as a clip of that (or its whole length when shorter), what a short video leaves going to
+// the photos (up to PHOTO_MAX).
+export function tenSeconds(shots: Pick<Shot, "mediaType" | "durationSec">[]) {
+  const total = LIMIT - 0.1 - INTRO - OUTRO + T * (shots.length + 1); // (partLength = 39.9)
+  const even = total / Math.max(1, shots.length);
+  const out = shots.map((s) => (s.mediaType === "VIDEO" ? Math.max(1, Math.min(even, s.durationSec ?? even)) : even));
+  const photos = shots.map((s, i) => (s.mediaType === "VIDEO" ? -1 : i)).filter((i) => i >= 0);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  for (let round = 0; round < 3 && left > 0.01; round++) {
+    const open = photos.filter((i) => out[i] < PHOTO_MAX);
+    if (!open.length) break;
+    const share = left / open.length;
+    for (const i of open) {
+      const add = Math.min(share, PHOTO_MAX - out[i]);
+      out[i] += add;
+      left -= add;
+    }
+  }
+  return out.map((x) => Math.floor(x * 100) / 100);
+}
 // A part is six shots at least (his call, 2026-10-23 — first «never one shot alone», the same video
 // twice; then «never under six»): a moment's film is the moment from many sides. So a video goes
 // into a part as a short clip — VIDEO_CLIP seconds, up to VIDEO_CLIP_MAX when the part needs filling
@@ -211,7 +236,7 @@ async function partTitle(momentTitle: string, part: number, shotIds: string[], k
 // What a moment needs next, if anything: a part to remake (one of its shots is gone), or a new part
 // from the shots no part has yet. Null when nothing is due.
 // `remakes: false`: only a new part (makeDuePart looks for those first).
-export async function duePart(momentId: string, now = new Date(), { remakes = true } = {}) {
+export async function duePart(momentId: string, _now = new Date(), { remakes = true } = {}) {
   const moment = await db.moment.findUnique({ where: { id: momentId }, select: { id: true, title: true, kind: true, status: true } });
   if (!moment || moment.kind === "STORY" || moment.kind === "DAILY" || moment.status !== "ACTIVE") return null;
   // «📖 سور من القرآن» (his 20/11): pages of the mushaf never go into parts — each page has its own
@@ -242,34 +267,28 @@ export async function duePart(momentId: string, now = new Date(), { remakes = tr
     }
     // A part made past 40 seconds that fits them now (not a long verse): made again, by itself.
     const tooLong = (made.durationSec ?? 0) > LIMIT + 1 && partLength(await remakeSeconds(kept)) <= LIMIT;
-    if (!tooLong && made.angleIds.every((id) => live.has(id)) && made.signature?.startsWith(`${PART_STYLE}:`)) continue;
+    // (Never again just for a newer style — his 2/12 «وقف الاعادة».)
+    if (!tooLong && made.angleIds.every((id) => live.has(id))) continue;
     // Every shot of it gone: the part goes (its number is not reused while others follow it).
     if (!kept.length) {
       await db.montage.updateMany({ where: { momentId, part, status: "READY" }, data: { status: "FAILED", error: "emptied" } });
       continue;
     }
     if (!remakes) continue;
-    // (A sound its owner picked by hand stays with it: «🎵 غيّر الصوت».)
-    return { part, shots: kept, seconds: stretch(kept, await remakeSeconds(kept)), title: made.title ?? (await partTitle(moment.title, part, kept.map((s) => s.id))), remake: true, soundKey: made.soundKey };
+    // (A sound its owner picked by hand stays with it: «🎵 غيّر الصوت».) A part of ten stays one of ten.
+    const ten = !!made.signature?.startsWith(`${TEN_STYLE}:`);
+    const style = made.signature?.split(":")[0] || PART_STYLE;
+    return { part, shots: kept, seconds: ten ? tenSeconds(kept) : stretch(kept, await remakeSeconds(kept)), title: made.title ?? (await partTitle(moment.title, part, kept.map((s) => s.id))), remake: true, soundKey: made.soundKey, ten, style };
   }
 
-  // A moment's first part waits for MIN_ANGLES shots (as its one film always did).
-  if (!latest.size && shots.length < MIN_ANGLES) return null;
+  // A new part: the next TEN shots no part has yet, in the order they were taken — none before ten
+  // are there (his 2/12: «ما بيصير الا ب10 صور… بس 10 وينعمل مرة وحدة»).
   const used = new Set([...latest.values()].flatMap((m) => m.angleIds));
   const pending = shots.filter((s) => !used.has(s.id));
-  if (!pending.length) return null;
-  const next = await nextPart(pending);
-  if (next.shots.length < MIN_PART_SHOTS) return null;
+  if (pending.length < TEN) return null;
+  const ten = pending.slice(0, TEN);
   const part = (Math.max(0, ...latest.keys()) || 0) + 1;
-  if (!next.full) {
-    // Room left: wait for more — unless nothing came for a while.
-    const newest = Math.max(...pending.map((s) => s.uploadedAt.getTime()));
-    if (now.getTime() - newest < QUIET_MS) return null;
-    if (part === 1 && next.shots.length < MIN_ANGLES) return null;
-    next.seconds = stretch(next.shots, next.seconds);
-    if (partLength(next.seconds) < MIN_SECONDS) return null;
-  }
-  return { part, shots: next.shots, seconds: next.seconds, title: await partTitle(moment.title, part, next.shots.map((s) => s.id)), remake: false, soundKey: null as string | null };
+  return { part, shots: ten, seconds: tenSeconds(ten), title: await partTitle(moment.title, part, ten.map((s) => s.id)), remake: false, soundKey: null as string | null, ten: true, style: TEN_STYLE };
 }
 
 // Every 30 minutes (cron «montages»): ONE part made across the whole site — the most recently
@@ -304,11 +323,11 @@ export async function makeDuePart(host: string, now = new Date()) {
   if (chosen) {
     const { id, due } = chosen;
     const montage = await db.montage.create({
-      data: { momentId: id, part: due.part, title: due.title, angleIds: due.shots.map((s) => s.id), signature: `${PART_STYLE}:part-${due.part}-${due.shots.map((s) => s.id).join(",")}`.slice(0, 190), soundKey: due.soundKey ?? null },
+      data: { momentId: id, part: due.part, title: due.title, angleIds: due.shots.map((s) => s.id), signature: `${due.style}:part-${due.part}-${due.shots.map((s) => s.id).join(",")}`.slice(0, 190), soundKey: due.soundKey ?? null },
     });
     // The sounds the moment's other parts carry: this one takes another.
     const sisters = await db.montage.findMany({ where: { momentId: id, part: { not: null, notIn: [due.part] }, status: "READY", bedKey: { not: null } }, select: { bedKey: true } });
-    await renderMontage(montage.id, host, { plan: due.seconds, fill: true, cards: withCards(due.seconds), avoid: sisters.map((x) => x.bedKey!) });
+    await renderMontage(montage.id, host, { plan: due.seconds, fill: true, cards: withCards(due.seconds), avoid: sisters.map((x) => x.bedKey!), oneSound: due.ten });
     const made = await db.montage.findUnique({ where: { id: montage.id } });
     // Told only for parts of fresh shots (a week): an old moment turned into parts by itself is
     // not news to anyone.

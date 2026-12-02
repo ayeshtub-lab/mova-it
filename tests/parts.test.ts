@@ -4,7 +4,7 @@
 // Run: npx tsx tests/parts.test.ts
 import assert from "node:assert/strict";
 import { fillPicker } from "../src/server/montage/fill-sounds";
-import { nextPart, partLength, remakeSeconds, shotSeconds, stretch } from "../src/server/montage/parts";
+import { nextPart, partLength, remakeSeconds, shotSeconds, stretch, TEN, tenSeconds } from "../src/server/montage/parts";
 
 const out: string[] = [];
 const check = async (name: string, fn: () => Promise<void> | void) => {
@@ -16,6 +16,30 @@ const shot = (i: number, mediaType: string, durationSec: number | null = null, s
 });
 
 async function main() {
+  // «عشرة» (his 2/12): new parts are ten shots under one sound, never past 40 seconds.
+  await check("ten silent photos: about 4 s each, the part just under 40 s", async () => {
+    const s = tenSeconds(Array.from({ length: 10 }, (_, i) => shot(i, "PHOTO")));
+    assert.equal(s.length, 10);
+    assert.ok(partLength(s) <= 40 && partLength(s) >= 39.5, String(partLength(s)));
+  });
+  await check("ten long videos go in as ~4 s clips; never past 40 s", async () => {
+    const s = tenSeconds(Array.from({ length: 10 }, (_, i) => shot(i, "VIDEO", 35)));
+    s.forEach((x) => assert.ok(x > 3.5 && x < 4.5, String(x)));
+    assert.ok(partLength(s) <= 40, String(partLength(s)));
+  });
+  await check("a short video keeps its length, the photos take what it leaves (up to 8 s), still ≤ 40 s", async () => {
+    const shots = [shot(0, "VIDEO", 2), shot(1, "VIDEO", 1.5), ...Array.from({ length: 8 }, (_, i) => shot(i + 2, "PHOTO"))];
+    const s = tenSeconds(shots);
+    assert.equal(s[0], 2);
+    assert.equal(s[1], 1.5);
+    s.slice(2).forEach((x) => assert.ok(x > 4 && x <= 8, String(x)));
+    assert.ok(partLength(s) <= 40 && partLength(s) >= 39.5, String(partLength(s)));
+  });
+  await check("a part of ten that lost a shot, made again: still ≤ 40 s", async () => {
+    const s = tenSeconds(Array.from({ length: 9 }, (_, i) => shot(i, i % 2 ? "VIDEO" : "PHOTO", 20)));
+    assert.ok(partLength(s) <= 40, String(partLength(s)));
+    assert.equal(TEN, 10);
+  });
   await check("a video goes in as a short clip (whole when a part made before is made again); a silent photo a few seconds", async () => {
     assert.equal(await shotSeconds(shot(1, "VIDEO", 23.4)), 6.2);
     assert.equal(await shotSeconds(shot(1, "VIDEO", 4.5)), 4.5);

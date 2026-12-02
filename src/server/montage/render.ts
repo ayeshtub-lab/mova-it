@@ -359,6 +359,9 @@ type MontageInput = {
   fill?: boolean;
   // The sounds the moment's other parts carry: this part picks another (./fill-sounds.ts).
   avoid?: string[];
+  // A part of ten (parts.ts TEN, his 2/12): ONE sound for the whole video — no shot's own sound laid
+  // on it, no video's own sound under it.
+  oneSound?: boolean;
   // «✨ حالة بكبسة» (src/server/reel.ts): one member's video — its own line under the title and on
   // each shot («بعدسة …»), instead of a moment film's «٥ زوايا · ٣ أشخاص» and «زاوية ٢ من ٥».
   reel?: { meta: string; label: string };
@@ -382,7 +385,7 @@ export class PartialFilm extends Error {
 // Builds the film in `dir`: an opening title, every shot moving (photos drift and zoom,
 // videos play) under the Zawmo frame, flowing into each other, a closing card with the
 // link, and a sound under it all. Returns the file and its length in seconds.
-export async function buildMontageVideo({ moment, angles: ordered, participants, soundKey, siteHost, kicker, stopAt, plan, bed: bedAll, cards = true, fill = false, avoid = [], reel }: MontageInput, dir: string) {
+export async function buildMontageVideo({ moment, angles: ordered, participants, soundKey, siteHost, kicker, stopAt, plan, bed: bedAll, cards = true, fill = false, avoid = [], reel, oneSound = false }: MontageInput, dir: string) {
   const story = moment.kind === "STORY";
   const arabic = isArabic(moment.title);
   const dict = arabic ? ar : en;
@@ -448,7 +451,7 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
       stamp: angle.stamp ? stampText(angle.uploadedAt, locale, "Asia/Riyadh") : undefined,
     };
     // A story moves too fast for each shot's own sound: only the video's sound plays.
-    const shotSound = soundKey || story ? null : await resolveSound(angle.soundKey);
+    const shotSound = soundKey || story || oneSound ? null : await resolveSound(angle.soundKey);
     if (shotSound) shotSounds = true;
     const writing = parseCaption(angle.caption);
     const kept = piecePath(moment.id, [angle.id, angle.mediaPath, angle.mediaType, angle.filter, writing?.path ?? null, frame, plan ? plan[i] : times, story, i, shotSound?.key ?? null, angle.muteOriginal, angle.lyrics]);
@@ -588,7 +591,7 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
             .join("+")
         : "";
       const bed = `${chain}${beds.length === 1 ? "," : "[chain];[chain]"}atrim=0:${total.toFixed(2)},${fade}${auto ? (underAll ? ",volume=0.8" : ",volume=0.55") : ""}${quiet ? `,volume=0:enable='${quiet}'` : ""}[bed]`;
-      mix = isSolemn(sound)
+      mix = isSolemn(sound) || oneSound
         ? `${bed};[orig]anullsink;[bed]anull[a]`
         : `${bed};[orig]volume=${auto ? "0.9" : "0.35"}[soft];[soft][bed]amix=inputs=2:duration=first:normalize=0[a]`;
     }
@@ -615,7 +618,7 @@ export async function buildMontageVideo({ moment, angles: ordered, participants,
 }
 
 // Renders a queued montage end to end and records the outcome on its row.
-export async function renderMontage(montageId: string, siteHost: string, parts: { plan?: number[]; bed?: boolean; cards?: boolean; fill?: boolean; avoid?: string[] } = {}) {
+export async function renderMontage(montageId: string, siteHost: string, parts: { plan?: number[]; bed?: boolean; cards?: boolean; fill?: boolean; avoid?: string[]; oneSound?: boolean } = {}) {
   const montage = await db.montage.update({ where: { id: montageId }, data: { status: "RENDERING" }, include: { moment: true } });
   const dir = await mkdtemp(join(tmpdir(), "mova-montage-"));
   try {
@@ -631,7 +634,7 @@ export async function renderMontage(montageId: string, siteHost: string, parts: 
     // over the opening title.)
     const plan = parts.plan && ordered.length === montage.angleIds.length ? parts.plan : undefined;
     const kicker = montage.part ? `الجزء ${montage.part.toLocaleString("ar-EG")}` : undefined;
-    const { output, total, bedKey } = await buildMontageVideo({ moment: montage.moment, angles: ordered, participants, soundKey: montage.soundKey, siteHost, kicker, stopAt: Date.now() + 7 * 60_000, plan, bed: parts.bed, cards: parts.cards, fill: parts.fill, avoid: parts.avoid }, dir);
+    const { output, total, bedKey } = await buildMontageVideo({ moment: montage.moment, angles: ordered, participants, soundKey: montage.soundKey, siteHost, kicker, stopAt: Date.now() + 7 * 60_000, plan, bed: parts.bed, cards: parts.cards, fill: parts.fill, avoid: parts.avoid, oneSound: parts.oneSound }, dir);
 
     const path = `m/${montage.moment.id}/montage-${montage.id}.mp4`;
     await put(path, await readFile(output), { access: "private", contentType: "video/mp4", addRandomSuffix: false, allowOverwrite: true });

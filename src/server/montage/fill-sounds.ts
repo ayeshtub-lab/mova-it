@@ -137,12 +137,12 @@ Answer only JSON: {"key":"<one key from the list>"}`;
   // `seed`: what varies the choice between equally fitting sounds. A part passes its moment and
   // its number, so the parts of one moment don't all get the same sound (before 2026-11-16 the
   // seed was the moment alone: one sound under every part of it).
-  // `length`: about how long the film is — a verse or spoken words longer than it by more than a few
-  // seconds would hold its last frame too long, so they are left out then.
+  // `length`: about how long the film is — a verse or spoken words that would outlast it (heard whole,
+  // plus a breath) are left out, so a part never runs past 40 seconds (his 2/12; until then up to 4 s over).
   return async function pick(shot: { id: string; scene: string | null; aiText: string | null }, momentTitle: string, last: string | null, seed = shot.id, length?: number): Promise<Sound | null> {
     const text = `${SCENE_WORDS[shot.scene ?? ""] ?? ""} ${shot.aiText ?? ""} ${momentTitle}`;
     const rainy = /مطر|شتاء|شتا/.test(text) || shot.scene === "rain";
-    const fits = pool.filter((s) => s.key !== last && (rainy || !WEATHER.test(s.words)) && (!length || !(s.cat === "quran" || SPOKEN.has(s.cat)) || (s.seconds ?? 0) <= length + 4));
+    const fits = pool.filter((s) => s.key !== last && (rainy || !WEATHER.test(s.words)) && (!length || !(s.cat === "quran" || SPOKEN.has(s.cat)) || (s.seconds ?? 0) + 0.8 <= length));
     const fresh0 = fits.filter((s) => !avoid.includes(s.key));
     const open = fresh0.length ? fresh0 : fits;
     const asked = await ask(text, momentTitle, open);
