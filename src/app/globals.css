@@ -370,3 +370,9 @@ html[data-app] .site-footer {
     opacity: 0;
   }
 }
+
+/* «💬 زاومو AI»: the chat slides up like a message arriving. */
+@keyframes story-chat-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}

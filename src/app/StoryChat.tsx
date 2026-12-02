@@ -26,7 +26,9 @@ const MAX_TURNS = 6;
 const T = {
   name: "زاومو AI",
   thinking: "زاومو AI عم يكتب…",
-  placeholder: "احكيلنا…",
+  online: "متصل هلأ · بيحب يسمع حكايتك",
+  hint: "💬 ردّ عليّ هون بكلمتين، أو احكي بصوتك 🎤",
+  placeholder: "اكتب ردّك…",
   send: "ابعت",
   close: "سكّر",
   left: (n: number) => (n === 1 ? "باقي رسالة وحدة" : `باقي ${n} رسايل`),
@@ -63,6 +65,55 @@ const write = (key: string, value: string) => {
     localStorage.setItem(key, value);
   } catch {}
 };
+
+// A soft «ding» when the chat pops up by itself after an upload (his 2/12: like a message arriving).
+// Made with the browser's own sound (no file to load), quiet, and it never throws.
+function ding() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const now = ctx.currentTime;
+    [880, 1320].forEach((hz, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const at = now + i * 0.12;
+      osc.type = "sine";
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.12, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.4);
+    });
+    setTimeout(() => void ctx.close().catch(() => {}), 1000);
+    navigator.vibrate?.(30);
+  } catch {}
+}
+
+function Avatar({ small = false }: { small?: boolean }) {
+  return (
+    <span className={`relative grid shrink-0 place-items-center rounded-full bg-surface ring-1 ring-line ${small ? "size-7" : "size-10"}`}>
+      <ZMark className={small ? "size-4" : "size-6"} />
+      {!small && <span className="absolute -bottom-0.5 -end-0.5 size-3 rounded-full bg-green-500 ring-2 ring-background" />}
+    </span>
+  );
+}
+
+// Three dots jumping in a bubble, like a friend typing.
+function Typing() {
+  return (
+    <div className="flex items-end gap-2" role="status" aria-label={T.thinking}>
+      <Avatar small />
+      <span className="flex items-center gap-1 rounded-2xl rounded-es-sm bg-surface px-3 py-3">
+        {[0, 150, 300].map((d) => (
+          <span key={d} className="size-2 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />
+        ))}
+      </span>
+    </div>
+  );
+}
 
 async function post<R>(body: Record<string, unknown>): Promise<{ ok: true; data: R } | { ok: false; error: string; hint?: string }> {
   const res = await fetch("/api/story-chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
@@ -106,7 +157,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
     setDraftOffer(false);
   };
 
-  const begin = useCallback(async (angleId: string | null) => {
+  const begin = useCallback(async (angleId: string | null, auto = false) => {
     reset();
     setMode("loading");
     const r = await post<{ chatId: string; shot: Shot; messages: Message[]; story: string | null }>({ action: "open", angleId });
@@ -115,6 +166,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       setMode("bye");
       return;
     }
+    if (auto) ding();
     setChatId(r.data.chatId);
     setShot(r.data.shot);
     setMessages(r.data.messages);
@@ -148,13 +200,42 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
           setMode("story");
         } else if (d.fresh && !triedFresh.current) {
           triedFresh.current = true;
-          void begin(null);
+          void begin(null, true);
         }
       });
     return () => {
       alive = false;
     };
   }, [pathname, begin]);
+
+  // Right after «نشر» (AngleUploader sends «zawmo:published») the page doesn't change, so look again a
+  // few times while the shots finish (his 2/12: he uploaded and nothing opened).
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const look = () => {
+      if (live.current.open || triedFresh.current) return;
+      fetch("/api/story-chat")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .then((d: { on?: boolean; fresh?: boolean } | null) => {
+          if (!d?.on || !d.fresh || live.current.open || triedFresh.current) return;
+          triedFresh.current = true;
+          timers.forEach(clearTimeout);
+          void begin(null, true);
+        });
+    };
+    const published = () => {
+      triedFresh.current = false;
+      timers.forEach(clearTimeout);
+      timers.length = 0;
+      for (const ms of [1500, 6000, 15000, 30000]) timers.push(setTimeout(look, ms));
+    };
+    addEventListener("zawmo:published", published);
+    return () => {
+      removeEventListener("zawmo:published", published);
+      timers.forEach(clearTimeout);
+    };
+  }, [begin]);
 
   // «أنا موجود…» once a day, for 5 seconds, when the round button is there.
   useEffect(() => {
@@ -284,13 +365,14 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       )}
 
       {mode !== "closed" && (
-        <section role="dialog" aria-label={T.name} className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[70vh] w-full max-w-lg flex-col rounded-t-3xl bg-background shadow-2xl ring-1 ring-line print:hidden">
+        <section role="dialog" aria-label={T.name} className="animate-[story-chat-in_250ms_ease-out] fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[75vh] w-full max-w-lg flex-col rounded-t-3xl bg-background shadow-2xl ring-1 ring-line print:hidden">
           <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface">
-              <ZMark className="size-6" />
+            <Avatar />
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="font-extrabold">{T.name}</span>
+              <span className="truncate text-xs text-green-600 dark:text-green-400">{T.online}</span>
             </span>
-            <span className="flex-1 font-extrabold">{T.name}</span>
-            {mode === "chat" && <span className="text-xs text-muted">{T.left(Math.max(MAX_TURNS - turns, 0))}</span>}
+            {mode === "chat" && <span className="text-[11px] text-muted">{T.left(Math.max(MAX_TURNS - turns, 0))}</span>}
             <button type="button" onClick={closeSheet} aria-label={T.close} className="grid size-9 place-items-center rounded-full bg-surface text-lg">
               ✕
             </button>
@@ -303,9 +385,12 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
             )}
             {messages.map((m, i) =>
               m.by === "ai" ? (
-                <div key={i} className="flex items-end gap-2">
-                  <ZMark className="size-5 shrink-0" />
-                  <p className="max-w-[85%] rounded-2xl rounded-es-sm bg-surface px-3 py-2 leading-relaxed">{m.text}</p>
+                <div key={i} className="flex flex-col gap-1">
+                  <div className="flex items-end gap-2">
+                    <Avatar small />
+                    <p className="max-w-[85%] rounded-2xl rounded-es-sm bg-surface px-3 py-2 leading-relaxed">{m.text}</p>
+                  </div>
+                  {i === 0 && turns === 0 && mode === "chat" && !busy && <span className="ms-9 text-xs font-bold text-accent-ink">{T.hint}</span>}
                 </div>
               ) : (
                 <p key={i} className="max-w-[85%] self-end rounded-2xl rounded-ee-sm bg-secondary px-3 py-2 leading-relaxed text-white dark:text-background">
@@ -313,12 +398,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
                 </p>
               ),
             )}
-            {(busy && mode === "chat") || mode === "loading" ? (
-              <div className="flex items-center gap-2 text-sm text-muted">
-                <ZMark className="size-5 animate-pulse" />
-                {T.thinking}
-              </div>
-            ) : null}
+            {(busy && mode === "chat") || mode === "loading" ? <Typing /> : null}
 
             {(mode === "story" || mode === "edit") && (
               <div className="flex flex-col gap-2 rounded-2xl bg-surface p-3">
@@ -345,8 +425,8 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
             {mode === "after" && (
               <>
                 <div className="flex items-end gap-2">
-                  <ZMark className="size-5 shrink-0" />
-                  <p className="max-w-[85%] rounded-2xl bg-surface px-3 py-2">{T.published}</p>
+                  <Avatar small />
+                  <p className="max-w-[85%] rounded-2xl rounded-es-sm bg-surface px-3 py-2">{T.published}</p>
                 </div>
                 <div className="flex gap-2">
                   <button type="button" onClick={openPicker} className="min-h-11 flex-1 rounded-full bg-secondary px-4 font-bold text-white dark:text-background">
@@ -386,7 +466,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
 
             {notice && (
               <div className="flex items-end gap-2">
-                <ZMark className="size-5 shrink-0" />
+                <Avatar small />
                 <p role={mode === "edit" ? "alert" : undefined} className="max-w-[85%] rounded-2xl bg-surface px-3 py-2 text-sm">
                   {notice}
                 </p>

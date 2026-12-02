@@ -261,6 +261,7 @@ export function AngleUploader({
       }).catch(() => null);
       if (res?.ok) {
         track("publish_shot");
+        dispatchEvent(new Event("zawmo:published")); // «💬 زاومو AI» looks for what just went up
         update(i, { queued: true });
         setNamed(true);
         queued++;
@@ -284,6 +285,7 @@ export function AngleUploader({
       }).catch(() => null);
       if (res?.ok) {
         track("publish_shot");
+        dispatchEvent(new Event("zawmo:published")); // «💬 زاومو AI» looks for what just went up
         update(i, { status: "done", suggestion: null });
         setNamed(true);
       } else failed = true;
