@@ -41,6 +41,8 @@ const T = {
   published: "تمام، نزلت حكايتك تحت الصورة 🌿 وهيك صار لصورتك فرصة أكبر توصل للناس بجوجل. بتحب تحكيلنا عن صورة تانية؟",
   yes: "آه، بختار صورة",
   no: "لأ، شكراً",
+  waiting: "تمام، حكايتك جاهزة 🌿 هلأ كبّس «🚀 نشر» لتطلع صورتك وحكايتها مع بعض.",
+  ok: "👍 تمام",
   bye: "يسلموا إيديك، أنا موجود وقت ما بدك 🌿",
   pick: "اختار صورة بدك تحكيلنا عنها:",
   noneToPick: "ما في صور للكل بلا حكاية آخر شهر. ارفع صور للكل وأنا بستناك 🌿",
@@ -133,6 +135,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   const [draftOffer, setDraftOffer] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false); // the story is on a shot still waiting for «نشر»
   const [notice, setNotice] = useState("");
   const [shots, setShots] = useState<Shot[]>([]);
   const [hidden, setHidden] = useState(() => Number(read(HIDDEN_KEY) ?? 0) > Date.now());
@@ -228,11 +231,15 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       triedFresh.current = false;
       timers.forEach(clearTimeout);
       timers.length = 0;
-      for (const ms of [1500, 6000, 15000, 30000]) timers.push(setTimeout(look, ms));
+      for (const ms of [4000, 10000, 20000, 35000]) timers.push(setTimeout(look, ms));
     };
+    // «zawmo:uploaded»: a photo is up and checked, still before «نشر» (his 2/12: the chat comes then).
+    // Each new one restarts the wait, so photos sent together are seen together.
     addEventListener("zawmo:published", published);
+    addEventListener("zawmo:uploaded", published);
     return () => {
       removeEventListener("zawmo:published", published);
+      removeEventListener("zawmo:uploaded", published);
       timers.forEach(clearTimeout);
     };
   }, [begin]);
@@ -318,13 +325,14 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
     if (busy || !story.trim()) return;
     setBusy(true);
     setNotice("");
-    const r = await post<{ note: string }>({ action: "publish", chatId, text: story });
+    const r = await post<{ note: string; waiting?: boolean }>({ action: "publish", chatId, text: story });
     setBusy(false);
     if (!r.ok) {
       setNotice(r.error === "note_blocked" ? `${T.blocked}${r.hint && /[؀-ۿ]/.test(r.hint) ? ` 💡 ${r.hint.slice(0, 200)}` : ""}` : T.failed);
       setMode("edit");
       return;
     }
+    setWaiting(!!r.data.waiting);
     setMode("after");
   }
 
@@ -426,8 +434,20 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
               <>
                 <div className="flex items-end gap-2">
                   <Avatar small />
-                  <p className="max-w-[85%] rounded-2xl rounded-es-sm bg-surface px-3 py-2">{T.published}</p>
+                  <p className="max-w-[85%] rounded-2xl rounded-es-sm bg-surface px-3 py-2">{waiting ? T.waiting : T.published}</p>
                 </div>
+                {waiting ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("closed");
+                      reset();
+                    }}
+                    className="min-h-11 rounded-full bg-accent px-4 font-extrabold text-white"
+                  >
+                    {T.ok}
+                  </button>
+                ) : (
                 <div className="flex gap-2">
                   <button type="button" onClick={openPicker} className="min-h-11 flex-1 rounded-full bg-secondary px-4 font-bold text-white dark:text-background">
                     {T.yes}
@@ -443,6 +463,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
                     {T.no}
                   </button>
                 </div>
+                )}
               </>
             )}
 

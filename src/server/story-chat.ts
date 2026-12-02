@@ -50,11 +50,12 @@ export class ChatError extends Error {
   }
 }
 
-// A public shot of theirs, up and checked, without a story yet.
+// A public shot of theirs, checked and fine, without a story yet: up already, or just uploaded and
+// waiting for its «نشر» (his 2/12: the chat comes right after the upload, before «نشر»).
 const ownPublic = (userId: string) =>
   ({
     contributorId: userId,
-    status: "READY",
+    status: { in: ["READY", "DRAFT"] },
     screening: "allowed",
     moment: { visibility: "PUBLIC", status: "ACTIVE" },
     AND: [{ OR: [{ note: null }, { note: "" }] }],
@@ -194,7 +195,7 @@ export function openPrompt(count: number, shot: Shot) {
   return `${PERSONA}
 
 ${many ? `These are ${count} pictures they just shared (numbered). Pick the ONE with the richest story — something they made, grew, cooked or a special place beats a plain view.` : `This is the picture. ${contextOf(shot)}`}
-Write your FIRST message: «أنا زاومو AI 👋» in a few words, one specific compliment on what you see, then open the talk the way a friend would: a friendly guess or a warm remark, and END with a short, friendly question to them, so they see at once it's a chat and that you're waiting for their answer («شكلها بلدة قديمة إلها حكاية 😍 احكيلي، وين هالمكان الحلو؟»). Not a plain form question alone like «بأي منطقة؟».
+Write your FIRST message — SHORT (at most ~18 words in all, it pops up on a phone): «أنا زاومو AI 👋», ONE short compliment on what you clearly see, then ONE hook question: curious and fun, about the story behind the picture, that makes them want to tell (never a yes/no question, never «…صح؟», never a guess they only confirm). Examples of hooks: «شو الحكاية ورا هالقعدة الحلوة؟»، «كيف طلعت معك هالشغلة الحلوة؟ 😄»، «شو السر بهالتحميرة؟»، «إمتى صارت هاللقطة؟».
 Answer only with JSON: {"pick": <number of the picture, 1 if only one>, "text": "<your message>"}`;
 }
 
@@ -354,7 +355,9 @@ export async function publishStory(user: User, chatId: string, raw: unknown) {
   try {
     const { note } = await setShotNote(user, chat.angleId, raw);
     await db.storyChat.update({ where: { id: chat.id }, data: { status: "published", draft: note } });
-    return { note, words: storyWords(note) };
+    const shot = await db.angle.findUnique({ where: { id: chat.angleId }, select: { status: true } });
+    return { note, words: storyWords(note), waiting: shot?.status === "DRAFT" }; // still to «نشر»
+
   } catch (error) {
     if (error instanceof AngleError && (error.code === "note_blocked" || error.code === "note_failed")) throw new ChatError(error.code, error.hint);
     throw error;

@@ -490,6 +490,7 @@ export function AngleUploader({
       // The lens's name for the first shot fills the name box, unless the person wrote one.
       const lensName = typeof result.titleSuggestion === "string" ? result.titleSuggestion : "";
       if (lensName && !typed) setName((current) => current.trim() || lensName);
+      dispatchEvent(new Event("zawmo:uploaded")); // «💬 زاومو AI» opens for it, before «نشر» (his 2/12)
       update(index, {
         status: "draft",
         angleId,
