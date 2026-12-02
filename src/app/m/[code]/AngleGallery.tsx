@@ -1103,6 +1103,10 @@ export function AngleGallery({
   // Icons straight on the picture, with a shadow (no circles), like TikTok.
   const railButton = "flex size-12 items-center justify-center rounded-full transition-transform active:scale-90 [filter:drop-shadow(0_1px_3px_rgb(0_0_0/0.6))]";
   const railCount = "-mt-1 min-h-4 text-xs font-bold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]";
+  // What each icon of the left rail does, in a word under it (his 2/12: icons alone looked random).
+  const side = locale === "ar"
+    ? { share: "شارك", keep: "احفظ", pick: "اختيار", download: "نزّلها", status: "حالة", card: "بطاقة", sound: "صوت" }
+    : { share: "Share", keep: "Keep", pick: "Pick", download: "Save", status: "Status", card: "Card", sound: "Sound" };
 
   return (
     <>
@@ -1403,7 +1407,7 @@ export function AngleGallery({
                     <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-xs font-semibold">{weatherLine(a.weather, a.weatherTemp, locale)}</span>
                   )}
                   {a.capturedAt && (
-                    <span className="ms-auto font-normal text-white/80">
+                    <span className="ms-auto whitespace-nowrap font-normal text-white/80">
                       <LocalTime iso={a.capturedAt} locale={locale} />
                     </span>
                   )}
@@ -1451,7 +1455,7 @@ export function AngleGallery({
                       <path d={HEART} />
                     </svg>
                   </button>
-                  <span className={railCount}>{compact(like.count, locale)}</span>
+                  <span className={railCount}>{compact(like.count, locale) || "0"}</span>
 
                   <button
                     type="button"
@@ -1463,7 +1467,7 @@ export function AngleGallery({
                       <path d="M12 3.5c5 0 9 3.4 9 7.7s-4 7.7-9 7.7c-1 0-2-.1-2.9-.4L4.5 20.4l1.2-3.6C4 15.4 3 13.4 3 11.2 3 6.9 7 3.5 12 3.5z" />
                     </svg>
                   </button>
-                  <span className={railCount}>{compact(commentCounts.get(a.id) ?? 0, locale)}</span>
+                  <span className={railCount}>{compact(commentCounts.get(a.id) ?? 0, locale) || "0"}</span>
 
                   {/* Your video's stamped copy still being made: the arrow turns into a spinning ring, with words under it. */}
                   <button type="button" aria-label={labels.share} aria-busy={busyStamp(a.id)} onClick={() => (viewerId ? openShare(a) : shareAngle(a))} className={railButton}>
@@ -1484,7 +1488,9 @@ export function AngleGallery({
                     <span role="status" className="-mt-1 w-20 text-center text-[11px] font-bold leading-tight text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.8)]">
                       {labels.branded.ready}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className={railCount}>{side.share}</span>
+                  )}
                   {/* «＋ ضيف زاويتك» right on the shot (2026-10-17: in place of the lens 🔍 — people who
                       liked what they saw didn't find how to add theirs: out of the viewer, down the page). */}
                   {!noAdd && (
@@ -1497,54 +1503,72 @@ export function AngleGallery({
                   )}
                 </div>
 
-                {/* The other rail, on the left (his 2/12: «العارض مزحوم… نقسم الايقونات على الطرفين»): keep,
-                    pick, save to the phone, card, sound. The right one keeps the person, ❤️, 💬, share and ＋. */}
-                <div className="absolute bottom-20 left-2 flex flex-col items-center gap-2">
+                {/* The other rail, on the left (his 2/12: «العارض مزحوم… نقسم الايقونات على الطرفين»; then «بدون
+                    ترتيب»): the same size and spacing as the right one, bottom-aligned with it, always in this order,
+                    and each icon says what it does under it — keep, (⭐ pick), save to the phone, status, card, sound.
+                    (⬇️ 📲 💌 are for a public moment's photos only; the sound only when there is one, or it's yours.) */}
+                <div className="absolute bottom-20 left-2 flex w-14 flex-col items-center gap-2">
                   <button type="button" aria-pressed={isSaved} aria-label={isSaved ? labels.unsave : labels.save} onClick={() => toggleSave(a.id)} className={railButton}>
                     <svg viewBox="0 0 24 24" className={`size-8 ${isSaved ? "heart-pop fill-moment" : "fill-white"}`}>
                       <path d="M6.5 3h11c.8 0 1.5.7 1.5 1.5V21l-7-4.6L5 21V4.5C5 3.7 5.7 3 6.5 3z" />
                     </svg>
                   </button>
+                  <span className={railCount}>{side.keep}</span>
                   {canPick && (
-                    <button type="button" aria-pressed={picks.has(a.id)} aria-label={picks.has(a.id) ? labels.pick.unpick : labels.pick.pick} onClick={() => togglePick(a.id)} className={railButton}>
-                      <svg viewBox="0 0 24 24" className={`size-8 ${picks.has(a.id) ? "heart-pop fill-amber-400" : "fill-white"}`}>
-                        <path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2L2.9 9.4l6.3-.9z" />
-                      </svg>
-                    </button>
+                    <>
+                      <button type="button" aria-pressed={picks.has(a.id)} aria-label={picks.has(a.id) ? labels.pick.unpick : labels.pick.pick} onClick={() => togglePick(a.id)} className={railButton}>
+                        <svg viewBox="0 0 24 24" className={`size-8 ${picks.has(a.id) ? "heart-pop fill-amber-400" : "fill-white"}`}>
+                          <path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2L2.9 9.4l6.3-.9z" />
+                        </svg>
+                      </button>
+                      <span className={railCount}>{side.pick}</span>
+                    </>
                   )}
                   {saveLabel && a.mediaType === "PHOTO" && (
-                    <button type="button" onClick={() => saveAngle(a)} aria-label={saveLabel} className={`${railButton} text-3xl`}>
-                      <span aria-hidden="true">⬇️</span>
-                    </button>
+                    <>
+                      <button type="button" onClick={() => saveAngle(a)} aria-label={saveLabel} className={`${railButton} text-3xl`}>
+                        <span aria-hidden="true">⬇️</span>
+                      </button>
+                      <span className={railCount}>{side.download}</span>
+                    </>
                   )}
                   {/* (2026-11-23) The viewer's links are not preloaded (prefetch={false}). Each slide's 💌, sound
                       and profile links were fetched as they came on screen: 6.7K /card/new requests a week
                       with hardly any cards made (Vercel CDN Requests). */}
                   {/* «📲 اعملها حالة» (the 2026-11-23 pilot): only on the pilot accounts' photos. */}
                   {cardLabel && statusLabel && a.mediaType === "PHOTO" && a.profileId && isStatusPilot(a.profileId) && (
-                    <Link prefetch={false} href={`/card/new?shot=${a.id}&story=1`} rel="nofollow" aria-label={statusLabel} className={`${railButton} text-3xl`}>
-                      <span aria-hidden="true">📲</span>
-                    </Link>
+                    <>
+                      <Link prefetch={false} href={`/card/new?shot=${a.id}&story=1`} rel="nofollow" aria-label={statusLabel} className={`${railButton} text-3xl`}>
+                        <span aria-hidden="true">📲</span>
+                      </Link>
+                      <span className={railCount}>{side.status}</span>
+                    </>
                   )}
                   {cardLabel && a.mediaType === "PHOTO" && (
-                    <Link prefetch={false} href={`/card/new?shot=${a.id}`} aria-label={cardLabel} className={`${railButton} text-3xl`}>
-                      <span aria-hidden="true">💌</span>
-                    </Link>
+                    <>
+                      <Link prefetch={false} href={`/card/new?shot=${a.id}`} aria-label={cardLabel} className={`${railButton} text-3xl`}>
+                        <span aria-hidden="true">💌</span>
+                      </Link>
+                      <span className={railCount}>{side.card}</span>
+                    </>
                   )}
                   {/* The sound disc, TikTok-style: spins, and opens the sound's page. */}
                   {soundByKey(soundOf(a.id)?.key) ? (
                     <Link prefetch={false}
                       href={`/sound/${soundOf(a.id)!.key}`}
                       aria-label={labels.sounds.openSound.replace("{name}", soundLabel(a.id))}
-                      className="mt-2 flex size-12 items-center justify-center rounded-full border-[6px] border-neutral-800 bg-gradient-to-br from-brand-red via-moment to-brand-blue shadow-lg motion-safe:animate-[spin_4s_linear_infinite]"
+                      className="flex size-12 items-center justify-center rounded-full border-[6px] border-neutral-800 bg-gradient-to-br from-brand-red via-moment to-brand-blue shadow-lg motion-safe:animate-[spin_4s_linear_infinite]"
                     >
                       <span aria-hidden="true" className="text-sm">🎵</span>
                     </Link>
                   ) : (
                     a.isMine && (
-                      <button type="button" onClick={() => setSoundFor(a.id)} aria-label={labels.sounds.add} className={`${railButton} mt-2 text-2xl`}>
-                        <span aria-hidden="true">🎵</span>
-                      </button>
+                      <>
+                        <button type="button" onClick={() => setSoundFor(a.id)} aria-label={labels.sounds.add} className={`${railButton} text-2xl`}>
+                          <span aria-hidden="true">🎵</span>
+                        </button>
+                        <span className={railCount}>{side.sound}</span>
+                      </>
                     )
                   )}
                 </div>

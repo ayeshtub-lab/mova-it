@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ZMark } from "@/app/Logo";
+import { tellStory } from "@/app/ShotNote";
 import { StoryVoice, type StoryVoiceLabels } from "@/app/StoryVoice";
 import { NOTE_MAX, STORY_MIN_WORDS, STORY_POINTS, storyWords } from "@/lib/shot-note";
 
@@ -41,8 +42,9 @@ const T = {
   published: "تمام، نزلت حكايتك تحت الصورة 🌿 وهيك صار لصورتك فرصة أكبر توصل للناس بجوجل. بتحب تحكيلنا عن صورة تانية؟",
   yes: "آه، بختار صورة",
   no: "لأ، شكراً",
-  waiting: "تمام، حكايتك جاهزة 🌿 هلأ كبّس «🚀 نشر» لتطلع صورتك وحكايتها مع بعض.",
+  waiting: "تمام، حكايتك صارت تحت صورتك 🌿 بتحب تحكيلي عن صورة تانية؟ وبالآخر كبّس «🚀 نشر» لتطلع صورك وحكاياتها مع بعض.",
   ok: "👍 تمام",
+  another: "📸 صورة تانية",
   bye: "يسلموا إيديك، أنا موجود وقت ما بدك 🌿",
   pick: "اختار صورة بدك تحكيلنا عنها:",
   noneToPick: "ما في صور للكل بلا حكاية آخر شهر. ارفع صور للكل وأنا بستناك 🌿",
@@ -332,6 +334,8 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       setMode("edit");
       return;
     }
+    // The box under the shot (before «نشر») shows the story at once (his 2/12: it stayed empty).
+    if (shot) tellStory(shot.id, r.data.note);
     setWaiting(!!r.data.waiting);
     setMode("after");
   }
@@ -436,17 +440,24 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
                   <Avatar small />
                   <p className="max-w-[85%] rounded-2xl rounded-es-sm bg-surface px-3 py-2">{waiting ? T.waiting : T.published}</p>
                 </div>
+                {/* Before «نشر» too: another of the photos just uploaded (his 2/12: «ما اعطاني خيار اكتب على
+                    صورة ثانية») — the picker shows them first. */}
                 {waiting ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("closed");
-                      reset();
-                    }}
-                    className="min-h-11 rounded-full bg-accent px-4 font-extrabold text-white"
-                  >
-                    {T.ok}
-                  </button>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={openPicker} className="min-h-11 flex-1 rounded-full bg-secondary px-4 font-bold text-white dark:text-background">
+                      {T.another}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("closed");
+                        reset();
+                      }}
+                      className="min-h-11 rounded-full bg-accent px-4 font-extrabold text-white"
+                    >
+                      {T.ok}
+                    </button>
+                  </div>
                 ) : (
                 <div className="flex gap-2">
                   <button type="button" onClick={openPicker} className="min-h-11 flex-1 rounded-full bg-secondary px-4 font-bold text-white dark:text-background">

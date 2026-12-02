@@ -9,14 +9,36 @@ const fill = (s: string | undefined, n = 0) => (s ?? "").replace("{n}", String(n
 
 export type ShotNoteLabels = { note: string; noteHint: string; notePlaceholder: string; noteSave: string; noteSaved: string; noteBlocked: string; noteFailed: string; noteIdeas: string; noteQuestions: string[]; noteWords?: string; notePoints?: string; notePointsDone?: string; voice?: StoryVoiceLabels };
 
+// A story written with «💬 زاومو AI» for a shot still before «نشر» (his 2/12: «بتطلع الصورة وما في
+// كتابة»): the chat saved it, but the box under the shot stayed empty. Told here, it shows at once —
+// in the box open now, and in the box of any other shot of the batch opened after.
+const told = new Map<string, string>();
+export function tellStory(angleId: string, note: string) {
+  told.set(angleId, note);
+  dispatchEvent(new CustomEvent("zawmo:story", { detail: { angleId, note } }));
+}
+
 // «✍️ احكي عن صورتك» (2026-11-12), inside «✏️ تعديل»: folded to one line until tapped; the words are
 // read only then (one small request, nothing on the gallery's load) and saved on their own.
 // Fresh (a shot just uploaded, before «انشر»): open at once, nothing to read, and saved when the
 // finger leaves the box too — so words typed and then «انشر» aren't lost.
 export function ShotNote({ angleId, labels, fresh = false }: { angleId: string; labels: ShotNoteLabels; fresh?: boolean }) {
   const [open, setOpen] = useState(fresh);
-  const [text, setText] = useState<string | null>(fresh ? "" : null);
-  const [saved, setSaved] = useState("");
+  const [text, setText] = useState<string | null>(fresh ? (told.get(angleId) ?? "") : null);
+  const [saved, setSaved] = useState(fresh ? (told.get(angleId) ?? "") : "");
+  // The chat's story arriving for this very shot while its box is open.
+  useEffect(() => {
+    const heard = (e: Event) => {
+      const { angleId: id, note } = (e as CustomEvent<{ angleId: string; note: string }>).detail ?? {};
+      if (id !== angleId) return;
+      setOpen(true);
+      setText(note);
+      setSaved(note);
+      setState("saved");
+    };
+    addEventListener("zawmo:story", heard);
+    return () => removeEventListener("zawmo:story", heard);
+  }, [angleId]);
   const [state, setState] = useState<"idle" | "busy" | "saved" | "blocked" | "failed">("idle");
   // «💡 شو أكتب؟» (13/11): questions that help someone who doesn't know what to write — the story of a
   // place, how a dish is made, how a piece is crafted. Folded behind a small button: the box stays clean.
