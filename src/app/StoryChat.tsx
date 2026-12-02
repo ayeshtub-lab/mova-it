@@ -402,9 +402,6 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
               }}
               className="flex flex-col gap-2 border-t border-line px-4 py-3"
             >
-              {voice && shot && (
-                <StoryVoice angleId={shot.id} labels={voice} hasText={!!text.trim()} onText={(said) => setText((old) => [old.trim(), said].filter(Boolean).join(" ").slice(0, 400))} />
-              )}
               <div className="flex gap-2">
                 <input
                   value={text}
@@ -418,6 +415,10 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
                   {T.send}
                 </button>
               </div>
+              {/* «احكيها بصوتك» under the chat (his 2/12, after trying it). */}
+              {voice && shot && (
+                <StoryVoice angleId={shot.id} labels={voice} hasText={!!text.trim()} onText={(said) => setText((old) => [old.trim(), said].filter(Boolean).join(" ").slice(0, 400))} />
+              )}
             </form>
           )}
         </section>
