@@ -669,6 +669,7 @@ enum NotificationKind {
   // 🆕 «جديد بزاومو»: a new thing in Zawmo, told once to every member (from Zawmo). `count` is the
   // news number: its words in the dictionaries (inbox/push «news»), where it opens in src/lib/news.ts.
   ZAWMO_NEWS
+  SHOT_MOVED // 🔀 Zawmo moved your shot to the moment of its topic (2/12): the shot links to where it is now
   MUSIC_RIGHTS // 🎵 your video's own sound has recorded music with rights: put a library sound on it within 48 h, or Zawmo will (from Zawmo, once per video)
 }
 

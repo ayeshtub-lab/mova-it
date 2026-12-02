@@ -39,6 +39,7 @@ export function galleryAngles(view: MomentView): GalleryAngle[] {
     likes: a.likes,
     commentCount: a.commentCount,
     canDelete: a.canDelete,
+    canMove: a.canMove,
     isMine: a.isMine,
     repost: a.repost,
     views: a.views,

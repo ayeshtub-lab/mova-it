@@ -8,6 +8,7 @@ import { embedAngle } from "@/server/similar";
 import { limited } from "@/server/rate-limit";
 import { afterWentLive } from "@/server/went-live";
 import { brandAfterChange } from "@/server/branded";
+import { betterMoment } from "@/server/move-shot";
 
 // The automatic content check runs inside this request (a few seconds). A fine shot becomes
 // a draft and the answer goes back at once (the quick check — its words for search engines come
@@ -75,7 +76,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // `reason`: a video not shot by its uploader is not taken («not_own», 2026-11-27); `music`: recorded
     // music was heard on it — its own sound is off now, and its owner is told why.
     const notOwn = angle.status === "HIDDEN" && angle.screening === "repost";
-    return NextResponse.json({ id: angle.id, status: angle.status, suggestion: null, titleSuggestion: angle.titleSuggestion, captionIdeas: angle.captionIdeas, music: !!angle.musicNote, ...(notOwn ? { reason: "not_own" } : {}) });
+    // `better`: it clearly isn't what this moment is about — Zawmo's moment of its topic, offered
+    // before «نشر» (🔀, src/server/move-shot.ts).
+    const better = angle.status === "DRAFT" ? await betterMoment(angle.id).catch(() => null) : null;
+    return NextResponse.json({ id: angle.id, status: angle.status, suggestion: null, titleSuggestion: angle.titleSuggestion, captionIdeas: angle.captionIdeas, music: !!angle.musicNote, better, ...(notOwn ? { reason: "not_own" } : {}) });
   } catch (error) {
     if (error instanceof AngleError) {
       return NextResponse.json({ error: error.code }, { status: error.code === "not_found" ? 404 : 409 });

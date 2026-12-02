@@ -103,6 +103,8 @@ type ItemState = {
   queued?: boolean; // «نشر» pressed while it was still on its way: the server publishes it when checked
   placed?: boolean; // it has a place (from the photo itself or the moment)
   twin?: { code: string; title: string }; // duplicate / too_close: where the twin already is
+  better?: { code: string; title: string; scene: string } | null; // 🔀 not this moment's topic: Zawmo's moment of it
+  movedTo?: string; // 🔀 moved there before «نشر» (its title)
 };
 // «📍 وين صوّرت؟»: asked when a shot has no place (phones strip a photo's location on the web).
 type PlaceLabels = { ask: string; hint: string; failed: string; placeholder: string; guess?: PlaceGuessLabels; here: { label: string; why: string; finding: string; denied: string; blocked: string; outside: string; approx: string } };
@@ -504,6 +506,7 @@ export function AngleUploader({
         filter: "auto", // «✨ تحسين», set on the server when the shot was created
         stamp: false,
         suggestion: result.suggestion ?? null,
+        better: result.better && typeof result.better.code === "string" ? result.better : null,
         placed: !!result.placeId,
         ideas: Array.isArray(result.captionIdeas) ? result.captionIdeas.filter((l: unknown) => typeof l === "string") : [],
       });
@@ -862,6 +865,47 @@ export function AngleUploader({
                     if (drafts.length <= 1) router.push(`/m/${momentCode}#angle-${it.angleId}`);
                   }}
                 />
+              );
+            })()}
+
+            {(() => {
+              // 🔀 (his 2/12): a shot that clearly isn't this moment's topic — Zawmo's moment of it,
+              // one at a time; moved there with a tap, and it goes up there at «نشر».
+              const i = items.findIndex((it) => it.status === "draft" && it.angleId && it.better);
+              const moved = items.filter((it) => it.status === "draft" && it.movedTo);
+              if (i < 0 && !moved.length) return null;
+              const it = i >= 0 ? items[i] : null;
+              return (
+                <div className="flex flex-col gap-2">
+                  {moved.map((m) => (
+                    <p key={m.angleId} role="status" className="rounded-2xl bg-surface p-3 text-sm font-bold">
+                      ✅ رح تنزل بلحظة «{m.movedTo}» لما تكبس «نشر»
+                    </p>
+                  ))}
+                  {it && (
+                    <div className="flex flex-col gap-2 rounded-2xl bg-surface p-3 text-sm">
+                      <p className="font-bold">
+                        {it.better!.scene} هالصورة شكلها من موضوع تاني غير هاللحظة. مكانها الأحلى بلحظة «{it.better!.title}»، هناك الناس بتدوّر عليها 🌿
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const target = it.better!;
+                            const ok = await postJson(`/api/angles/${it.angleId}/move`, { code: target.code }).then(() => true, () => false);
+                            update(i, ok ? { better: null, movedTo: target.title } : { better: null });
+                          }}
+                          className="min-h-11 flex-1 rounded-full bg-secondary px-4 font-bold text-white dark:text-background"
+                        >
+                          🔀 انقلها لهناك
+                        </button>
+                        <button type="button" onClick={() => update(i, { better: null })} className="min-h-11 rounded-full bg-background px-4 font-bold ring-1 ring-line">
+                          خليها هون
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })()}
 

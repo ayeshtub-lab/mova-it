@@ -248,6 +248,8 @@ export async function getMomentView(code: string, viewer: User | null) {
         following: following.has(a.contributorId),
         commentCount: comments.get(a.id) ?? 0,
         canDelete: !!viewer && (a.contributorId === viewer.id || isCreator || staffOver(viewer, moment)),
+        // 🔀 «انقلها»: Zawmo's accounts move a shot to the moment of its topic (src/server/move-shot.ts).
+        canMove: staffOver(viewer, moment) && moment.kind !== "DAILY",
         isMine: !!viewer && a.contributorId === viewer.id,
         // «🔒 مش من تصويرك؟»: shown to its owner (src/server/screening.ts, «repost»).
         repost: a.screening === "repost",

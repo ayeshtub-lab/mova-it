@@ -26,6 +26,7 @@ import { isQuran, soundByKey, soundFile, soundName } from "@/lib/sounds";
 import { weatherLine } from "@/lib/weather";
 import { useFreshLikes } from "@/lib/fresh-likes";
 import { ReportSheet, type ReportLabels } from "./ReportSheet";
+import { MoveSheet } from "./MoveSheet";
 import type { NextMoment } from "@/server/next-moments";
 
 type Likes = { count: number; liked: boolean };
@@ -66,6 +67,7 @@ export type GalleryAngle = {
   likes: Likes;
   commentCount: number;
   canDelete: boolean;
+  canMove?: boolean; // 🔀 Zawmo's accounts (src/server/move-shot.ts)
   isMine: boolean;
   repost: boolean; // clearly someone else's (src/server/screening.ts): kept from everyone else
   views: number;
@@ -1051,6 +1053,14 @@ export function AngleGallery({
   }
 
   // ── Deleting an angle ───────────────────────────────────────────────────
+  // 🔀 «انقلها» (Zawmo's accounts): the sheet to pick where; moved → it leaves this moment.
+  const [moveFor, setMoveFor] = useState<string | null>(null);
+  function moved() {
+    setMoveFor(null);
+    dialogRef.current?.close();
+    router.refresh();
+  }
+
   async function remove(angle: GalleryAngle) {
     if (!window.confirm(labels.confirmDelete)) return;
     setDeleting(true);
@@ -1624,6 +1634,16 @@ export function AngleGallery({
                 </svg>
               </button>
             )}
+            {angles[current]?.canMove && (
+              <button
+                type="button"
+                onClick={() => setMoveFor(angles[current].id)}
+                aria-label="انقلها للحظة تانية"
+                className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-black/50 text-lg"
+              >
+                <span aria-hidden="true">🔀</span>
+              </button>
+            )}
             {angles[current]?.canDelete && (
               <button
                 type="button"
@@ -1952,6 +1972,7 @@ export function AngleGallery({
           />
         )}
         {reportTarget && <ReportSheet key={JSON.stringify(reportTarget)} target={reportTarget} labels={labels.report} admin={admin} onClose={() => setReportTarget(null)} />}
+        {moveFor && <MoveSheet key={moveFor} angleId={moveFor} onClose={() => setMoveFor(null)} onMoved={moved} />}
       </dialog>
       {/* «⬇️ اللحظة الجاية», carried on to inside the viewer: the next moment's gallery, out of
           sight (only its viewer shows, on top of everything), and so on after it. */}
