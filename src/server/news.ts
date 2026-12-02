@@ -2,14 +2,21 @@ import { db } from "@/lib/db";
 import { systemUser } from "@/server/daily";
 import { notify } from "@/server/notifications";
 import { pushEnabled, pushTo } from "@/server/push";
-import { newsHref } from "@/lib/news";
+import { NEWS_PUSH_ON, newsHref } from "@/lib/news";
 
 // 🆕 «جديد بزاومو» (src/lib/news.ts): news number `n` told ONCE to every member — in «الوارد» and on the
 // phone. Never twice to the same person, whenever it is run again. Answers how many were told.
 // (`only`: for the tests, a few people instead of everyone)
 export async function tellNews(n: number, only?: string[]) {
   const people = await db.user.findMany({
-    where: { isGuest: false, isSystem: false, notifications: { none: { kind: "ZAWMO_NEWS", count: n } }, ...(only ? { id: { in: only } } : {}) },
+    where: {
+      isGuest: false,
+      isSystem: false,
+      notifications: { none: { kind: "ZAWMO_NEWS", count: n } },
+      // «🔔 فعّلت الإشعارات؟» is only for those with no device on.
+      ...(n === NEWS_PUSH_ON ? { pushDevices: { none: {} } } : {}),
+      ...(only ? { id: { in: only } } : {}),
+    },
     select: { id: true },
   });
   if (!people.length) return 0;

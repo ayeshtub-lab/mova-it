@@ -1344,7 +1344,7 @@ export function AngleGallery({
 
                 {/* What this shot is, then the moment it is in (the viewer carries on into other moments —
                     2026-10-17: people swiped not knowing what they were watching), then the row below. */}
-                <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1.5 bg-gradient-to-t from-black/80 to-transparent p-4 pr-20 pt-14 text-sm font-bold">
+                <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1.5 bg-gradient-to-t from-black/80 to-transparent p-4 pl-16 pr-20 pt-14 text-sm font-bold">
                   {a.aiTitle && <p className="line-clamp-2 text-lg font-extrabold leading-snug [text-shadow:0_1px_6px_rgb(0_0_0/0.5)]">{a.aiTitle}</p>}
                   {/* «📝 حكايات الصور» (his 13/11): its owner's story, in the caption band — never over the
                       picture itself: 2 lines, a tap opens all of it (scrolls if long), a tap folds it. */}
@@ -1465,24 +1465,6 @@ export function AngleGallery({
                   </button>
                   <span className={railCount}>{compact(commentCounts.get(a.id) ?? 0, locale)}</span>
 
-                  <button type="button" aria-pressed={isSaved} aria-label={isSaved ? labels.unsave : labels.save} onClick={() => toggleSave(a.id)} className={railButton}>
-                    <svg viewBox="0 0 24 24" className={`size-8 ${isSaved ? "heart-pop fill-moment" : "fill-white"}`}>
-                      <path d="M6.5 3h11c.8 0 1.5.7 1.5 1.5V21l-7-4.6L5 21V4.5C5 3.7 5.7 3 6.5 3z" />
-                    </svg>
-                  </button>
-                  <span className={railCount} />
-
-                  {canPick && (
-                    <>
-                      <button type="button" aria-pressed={picks.has(a.id)} aria-label={picks.has(a.id) ? labels.pick.unpick : labels.pick.pick} onClick={() => togglePick(a.id)} className={railButton}>
-                        <svg viewBox="0 0 24 24" className={`size-8 ${picks.has(a.id) ? "heart-pop fill-amber-400" : "fill-white"}`}>
-                          <path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2L2.9 9.4l6.3-.9z" />
-                        </svg>
-                      </button>
-                      <span className={railCount} />
-                    </>
-                  )}
-
                   {/* Your video's stamped copy still being made: the arrow turns into a spinning ring, with words under it. */}
                   <button type="button" aria-label={labels.share} aria-busy={busyStamp(a.id)} onClick={() => (viewerId ? openShare(a) : shareAngle(a))} className={railButton}>
                     {busyStamp(a.id) ? (
@@ -1503,6 +1485,33 @@ export function AngleGallery({
                       {labels.branded.ready}
                     </span>
                   ) : null}
+                  {/* «＋ ضيف زاويتك» right on the shot (2026-10-17: in place of the lens 🔍 — people who
+                      liked what they saw didn't find how to add theirs: out of the viewer, down the page). */}
+                  {!noAdd && (
+                    <>
+                      <button type="button" onClick={addAngle} aria-label={labels.addAngle} className={`${railButton} mt-2`}>
+                        <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-accent text-2xl font-extrabold leading-none text-white">＋</span>
+                      </button>
+                      <span className={railCount}>{labels.addShort}</span>
+                    </>
+                  )}
+                </div>
+
+                {/* The other rail, on the left (his 2/12: «العارض مزحوم… نقسم الايقونات على الطرفين»): keep,
+                    pick, save to the phone, card, sound. The right one keeps the person, ❤️, 💬, share and ＋. */}
+                <div className="absolute bottom-20 left-2 flex flex-col items-center gap-2">
+                  <button type="button" aria-pressed={isSaved} aria-label={isSaved ? labels.unsave : labels.save} onClick={() => toggleSave(a.id)} className={railButton}>
+                    <svg viewBox="0 0 24 24" className={`size-8 ${isSaved ? "heart-pop fill-moment" : "fill-white"}`}>
+                      <path d="M6.5 3h11c.8 0 1.5.7 1.5 1.5V21l-7-4.6L5 21V4.5C5 3.7 5.7 3 6.5 3z" />
+                    </svg>
+                  </button>
+                  {canPick && (
+                    <button type="button" aria-pressed={picks.has(a.id)} aria-label={picks.has(a.id) ? labels.pick.unpick : labels.pick.pick} onClick={() => togglePick(a.id)} className={railButton}>
+                      <svg viewBox="0 0 24 24" className={`size-8 ${picks.has(a.id) ? "heart-pop fill-amber-400" : "fill-white"}`}>
+                        <path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2L2.9 9.4l6.3-.9z" />
+                      </svg>
+                    </button>
+                  )}
                   {saveLabel && a.mediaType === "PHOTO" && (
                     <button type="button" onClick={() => saveAngle(a)} aria-label={saveLabel} className={`${railButton} text-3xl`}>
                       <span aria-hidden="true">⬇️</span>
@@ -1538,16 +1547,6 @@ export function AngleGallery({
                       </button>
                     )
                   )}
-                  {/* «＋ ضيف زاويتك» right on the shot (2026-10-17: in place of the lens 🔍 — people who
-                      liked what they saw didn't find how to add theirs: out of the viewer, down the page). */}
-                  {!noAdd && (
-                    <>
-                      <button type="button" onClick={addAngle} aria-label={labels.addAngle} className={`${railButton} mt-2`}>
-                        <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-accent text-2xl font-extrabold leading-none text-white">＋</span>
-                      </button>
-                      <span className={railCount}>{labels.addShort}</span>
-                    </>
-                  )}
                 </div>
               </figure>
             );
@@ -1575,9 +1574,10 @@ export function AngleGallery({
 
         {/* Which angle of the moment, as dots — the way «اكتشف» shows it (his ask, 2026-10-26). */}
         {angles.length > 1 && angles.length <= 24 && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[66%] z-[1] flex justify-center gap-2">
+          // (between the two rails: inset-x-16, wrapping when there are many)
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-16 top-[66%] z-[1] flex flex-wrap justify-center gap-1.5">
             {angles.map((a, i) => (
-              <span key={a.id} className={`h-2 rounded-full shadow-[0_0_4px_rgb(0_0_0/0.6)] transition-all ${i === current ? "w-6 bg-moment" : "w-2 bg-white/75"}`} />
+              <span key={a.id} className={`h-1.5 rounded-full shadow-[0_0_4px_rgb(0_0_0/0.6)] transition-all ${i === current ? "w-5 bg-moment" : "w-1.5 bg-white/75"}`} />
             ))}
           </div>
         )}
@@ -1687,35 +1687,8 @@ export function AngleGallery({
           </div>
         )}
 
-        {/* Desktop arrows, kept above the rail. */}
-        {angles.length > 1 && (
-          <>
-            {/* ⬅️ ➡️ on phones too (2026-10-16: people didn't know there were more angles) — only
-                where there is one to go to. */}
-            <button
-              type="button"
-              onClick={() => goTo(current - 1)}
-              disabled={current === 0}
-              aria-label={labels.prev}
-              className="absolute start-1.5 top-[24%] flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 disabled:hidden sm:start-2 sm:size-11 sm:bg-black/50"
-            >
-              <svg viewBox="0 0 24 24" className="size-6 stroke-white rtl:rotate-180" fill="none" strokeWidth="2.4" strokeLinecap="round">
-                <path d="M15 6l-6 6 6 6" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => goTo(current + 1)}
-              disabled={current === angles.length - 1}
-              aria-label={labels.next}
-              className="absolute end-1.5 top-[24%] flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 disabled:hidden sm:end-2 sm:size-11 sm:bg-black/50"
-            >
-              <svg viewBox="0 0 24 24" className="size-6 stroke-white rtl:rotate-180" fill="none" strokeWidth="2.4" strokeLinecap="round">
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </button>
-          </>
-        )}
+        {/* (No ⬅️ ➡️ arrows since 2/12, his «العارض مزحوم… الغي الاسهم»: the dots, a swipe, the keys
+            and the mouse wheel move between angles; the swipe hint shows once.) */}
 
         {upcoming && (
           // The next moment, out of sight below until a finger (or «⬇️») brings it up.
@@ -1752,13 +1725,14 @@ export function AngleGallery({
             <span aria-hidden="true" className="animate-[nudge_1.6s_ease-in-out_infinite]">⬇️</span>
           </button>
         )}
+        {/* The first-time hints sit up by the counter, off the picture itself (his 2/12). */}
         {sideHint && (
-          <p role="status" className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto w-fit max-w-[90vw] animate-pulse rounded-2xl bg-black/75 px-5 py-3 text-center text-sm font-bold leading-relaxed">
+          <p role="status" className="pointer-events-none absolute inset-x-0 top-[4.25rem] mx-auto w-fit max-w-[90vw] rounded-full bg-black/70 px-4 py-2 text-center text-xs font-bold">
             {labels.swipeHint}
           </p>
         )}
         {hint && !sideHint && (
-          <p role="status" className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto w-fit max-w-[90vw] rounded-2xl bg-black/75 px-5 py-3 text-center text-sm font-bold leading-relaxed">
+          <p role="status" className="pointer-events-none absolute inset-x-0 top-[4.25rem] mx-auto w-fit max-w-[90vw] rounded-full bg-black/70 px-4 py-2 text-center text-xs font-bold">
             {continueTo?.labels.hint}
           </p>
         )}

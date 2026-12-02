@@ -11,6 +11,9 @@ export const NEWS_RAIN_WEDNESDAY = 3;
 //   wood stove, winter dish, hot drink) = 30 extra points, up to 90, for Wed 2/12 only — paid on 3/12 by a
 //   one-off script. Opens «ضيف صورك» (/add).
 export const NEWS_WINTER_HARVEST = 4;
+//   5 — «🔔 فعّلت الإشعارات؟» (his 2/12): ONLY to members with no phone or browser on for notifications,
+//   so they hear when someone likes or comments on their photos. Opens «الوارد», where the switch is.
+export const NEWS_PUSH_ON = 5;
 
 export function newsHref(n: number, userId: string) {
   switch (n) {
@@ -20,6 +23,8 @@ export function newsHref(n: number, userId: string) {
     case NEWS_RAIN_WEDNESDAY:
     case NEWS_WINTER_HARVEST:
       return "/add";
+    case NEWS_PUSH_ON:
+      return "/inbox";
     default:
       return "/";
   }
