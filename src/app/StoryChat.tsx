@@ -15,7 +15,7 @@ import { NOTE_MAX, STORY_MIN_WORDS, STORY_POINTS, storyWords } from "@/lib/shot-
 // enough words waits as a draft, offered once on the next visit. Arabic only, like the members.
 
 type Message = { by: "ai" | "me"; text: string };
-type Shot = { id: string; src: string | null; video: boolean; draft?: boolean };
+type Shot = { id: string; src: string | null; video: boolean; draft?: boolean; waiting?: boolean };
 type Mode = "closed" | "loading" | "chat" | "story" | "edit" | "after" | "pick" | "bye";
 
 const IDLE_MS = 3 * 60_000; // no answer for 3 minutes: the chat is closed (a draft if there's enough)
@@ -38,6 +38,8 @@ const T = {
   points: `⭐ لما تنشرها بتاخد ${STORY_POINTS} نقطة`,
   morePoints: (n: number) => `✍️ زيد ${n} كلمات من «عدّل» وبتاخد ${STORY_POINTS} نقطة`,
   publish: "✅ انشرها",
+  // (his 2/12: on a shot still before «نشر», «انشرها» made people think the photo went up too)
+  place: "✅ حطها تحت الصورة",
   edit: "✏️ عدّل",
   published: "تمام، نزلت حكايتك تحت الصورة 🌿 وهيك صار لصورتك فرصة أكبر توصل للناس بجوجل. بتحب تحكيلنا عن صورة تانية؟",
   yes: "آه، بختار صورة",
@@ -423,7 +425,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
                 <span className={`text-xs font-bold ${words >= STORY_MIN_WORDS ? "text-secondary" : "text-accent-ink"}`}>{words >= STORY_MIN_WORDS ? T.points : T.morePoints(STORY_MIN_WORDS - words)}</span>
                 <div className="flex gap-2">
                   <button type="button" onClick={publish} disabled={busy || !story.trim()} className="min-h-11 flex-1 rounded-full bg-accent px-4 font-extrabold text-white disabled:opacity-60">
-                    {T.publish}
+                    {shot?.waiting ? T.place : T.publish}
                   </button>
                   {mode === "story" && (
                     <button type="button" onClick={() => setMode("edit")} disabled={busy} className="min-h-11 rounded-full bg-background px-4 font-bold ring-1 ring-line">

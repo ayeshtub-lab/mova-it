@@ -31,7 +31,8 @@ const PICK_DAYS = 30; // shots offered by the button
 const BATCH = 4; // at most this many pictures shown to Gemini to pick the best
 
 export type ChatMessage = { by: "ai" | "me"; text: string };
-export type ChatShot = { id: string; src: string | null; video: boolean; draft?: boolean };
+// waiting: the shot itself is still before its «نشر» (the chat's button then says «حطها تحت الصورة»).
+export type ChatShot = { id: string; src: string | null; video: boolean; draft?: boolean; waiting?: boolean };
 
 export function storyChatMode(): "off" | "admins" | "all" {
   const v = (process.env.STORY_CHAT ?? "").trim().toLowerCase();
@@ -61,7 +62,7 @@ const ownPublic = (userId: string) =>
     AND: [{ OR: [{ note: null }, { note: "" }] }],
   }) satisfies Prisma.AngleWhereInput;
 
-const shotSelect = { id: true, mediaType: true, smallPath: true, thumbPath: true, mediaPath: true, uploadedAt: true, momentId: true, scene: true, aiTitle: true, aiText: true, seenText: true, moment: { select: { title: true } }, place: { select: { nameAr: true } } } as const;
+const shotSelect = { id: true, status: true, mediaType: true, smallPath: true, thumbPath: true, mediaPath: true, uploadedAt: true, momentId: true, scene: true, aiTitle: true, aiText: true, seenText: true, moment: { select: { title: true } }, place: { select: { nameAr: true } } } as const;
 export type Shot = Prisma.AngleGetPayload<{ select: typeof shotSelect }>;
 
 const picturePath = (s: Pick<Shot, "mediaType" | "smallPath" | "thumbPath" | "mediaPath">) => s.smallPath ?? s.thumbPath ?? (s.mediaType === "PHOTO" ? s.mediaPath : null);
@@ -93,7 +94,7 @@ export async function chatState(user: User, now = new Date()) {
 }
 
 async function shotCard(s: Shot, draft = false): Promise<ChatShot> {
-  return { id: s.id, src: await viewUrl(picturePath(s)), video: s.mediaType === "VIDEO", ...(draft ? { draft } : {}) };
+  return { id: s.id, src: await viewUrl(picturePath(s)), video: s.mediaType === "VIDEO", ...(draft ? { draft } : {}), ...(s.status === "DRAFT" ? { waiting: true } : {}) };
 }
 
 // The button: their public shots of the last month without a story (drafts first), to pick one.
