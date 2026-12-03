@@ -25,7 +25,8 @@ export const EN_PREFIX = "/en";
 // their shots — the rest (discover, profiles, tags…) stays Arabic-only for Google for now.
 // Opened 2026-10-22 (his OK): all 653 shots and 162 moments in English, none with a place in its title.
 export const EN_INDEXED = true;
-const EN_PHASE_1 = [/^\/$/, /^\/m\/[A-Z0-9]{6}$/, /^\/m\/[A-Z0-9]{6}\/film\/\d+$/, /^\/m\/[A-Z0-9]{6}\/a\/[a-z0-9]+$/, /^\/cards$/, /^\/c\/[a-z0-9]+$/];
+const EN_PHASE_1 = [/^\/$/, /^\/m\/[A-Z0-9]{6}$/, /^\/m\/[A-Z0-9]{6}\/film\/\d+$/, /^\/m\/[A-Z0-9]{6}\/a\/[a-z0-9]+$/, /^\/cards$/, /^\/c\/[a-z0-9]+$/, /^\/videos$/, /^\/videos\/[^/]+$/];
+// (2026-12-03, his «ترجمها») The videos pages too: /en/videos and /en/videos/TOPIC, in English words.
 // (2026-11-24) The cards too: an English card's page is /en/c/ID (its canonical), the English
 // gallery /en/cards. An Arabic card's English page points Google to its Arabic one (src/app/c).
 // `path`: the plain address (no /en, no query).

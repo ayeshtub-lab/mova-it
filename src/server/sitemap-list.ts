@@ -180,9 +180,16 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     // (2026-11-26) Added on top of the 200 strongest pages, not inside them: the first day they were
     // all cut off by the limit.
     const enCards = CARDS_PUBLIC ? await sitemapCards("en") : [];
+    // «🎬 Zawmo Videos» (2026-12-03): the English videos pages, each tied to its Arabic one, on top too.
+    const enTopics = await videoTopics(await buildVideoCards(), "en");
+    const tied = (path: string) => ({ url: `${base}${inLocale(path, "en")}`, alternates: { languages: { ar: `${base}${path}`, en: `${base}${inLocale(path, "en")}`, "x-default": `${base}${path}` } } });
+    const videos: MetadataRoute.Sitemap = [
+      { ...tied("/videos"), changeFrequency: "daily", priority: 0.8 },
+      ...enTopics.map((t) => ({ ...tied(videoTopicPath(t.slug)), lastModified: new Date(t.videos[0].at), changeFrequency: "daily" as const, priority: 0.7 })),
+    ];
     const cards: MetadataRoute.Sitemap = enCards.length ? [{ url: `${base}/en/cards`, changeFrequency: "daily", priority: 0.6 }, ...enCards.map((c) => ({ url: `${base}/en/c/${c.id}`, lastModified: c.createdAt, changeFrequency: "monthly" as const, priority: 0.5, images: [`${base}${cardImage(c)}`] }))] : [];
     const time = (e: MetadataRoute.Sitemap[number]) => (e.lastModified ? new Date(e.lastModified).getTime() : 0);
-    return [...english.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || time(b) - time(a)).slice(0, EN_SITEMAP_SIZE), ...cards];
+    return [...english.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || time(b) - time(a)).slice(0, EN_SITEMAP_SIZE), ...videos, ...cards];
   }
   return [...list, ...english];
 }

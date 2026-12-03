@@ -24,6 +24,9 @@ export type VideoCard = {
   href: string;
   poster: string;
   title: string;
+  // Its English name (2026-12-03): a video's own, a part's — none for a status video («✨ حالة
+  // بكبسة»: its line is the member's own Arabic words), which the English pages leave out.
+  titleEn: string | null;
   by: string | null;
   seconds: number | null;
   at: string;
@@ -46,6 +49,7 @@ export async function buildVideoCards(): Promise<VideoCard[]> {
       href: shotPath(s),
       poster: `/i/${s.id}.jpg`,
       title: plain(title),
+      titleEn: s.aiTitleEn ? plain(s.aiTitleEn) : null,
       by: s.contributor.displayName,
       seconds: s.durationSec ? Math.round(s.durationSec) : null,
       at: s.uploadedAt.toISOString(),
@@ -59,6 +63,7 @@ export async function buildVideoCards(): Promise<VideoCard[]> {
       href: `/m/${p.code}/film/${p.part}`,
       poster: `/i/${p.code}-${p.part}.jpg`,
       title: plain(p.title),
+      titleEn: p.titleEn ? plain(p.titleEn) : null,
       by: null,
       seconds: p.durationSec ? Math.round(p.durationSec) : null,
       at: new Date(p.at).toISOString(),
@@ -75,6 +80,7 @@ export async function buildVideoCards(): Promise<VideoCard[]> {
       href: `/r/${r.id}`,
       poster: `/i/r-${r.id}.jpg`,
       title,
+      titleEn: null,
       by: r.user.displayName,
       seconds: r.seconds ? Math.round(r.seconds) : null,
       at: r.createdAt.toISOString(),
@@ -83,30 +89,40 @@ export async function buildVideoCards(): Promise<VideoCard[]> {
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
-export const videoCards = unstable_cache(buildVideoCards, ["video-cards-1"], {
+export const videoCards = unstable_cache(buildVideoCards, ["video-cards-2"], {
   revalidate: 3600,
 });
 
-// The topics with enough videos for a page of their own, with their videos. (`cards` given: the
-// sitemap, which builds them itself — it runs outside a page's cache, in tests too.)
-export async function videoTopics(cards?: VideoCard[]) {
-  cards ??= await videoCards();
+// The videos as one language's page shows them: on an English page (/en/videos) only those with an
+// English name, under it — never an Arabic title on an English page (Google is told it is English).
+export const inLanguage = (cards: VideoCard[], locale: string) =>
+  locale === "en" ? cards.filter((c) => c.titleEn).map((c) => ({ ...c, title: c.titleEn! })) : cards;
+
+// The topics with enough videos for a page of their own, with their videos — in that language
+// (an English topic page from VIDEO_TOPIC_MIN English videos). (`cards` given: the sitemap, which
+// builds them itself — it runs outside a page's cache, in tests too.)
+export async function videoTopics(cards?: VideoCard[], locale = "ar") {
+  const list = inLanguage(cards ?? (await videoCards()), locale);
   return VIDEO_TOPICS.map((t) => ({
     ...t,
-    videos: cards.filter((c) => c.topics.includes(t.slug)),
+    name: locale === "en" ? t.nameEn : t.name,
+    videos: list.filter((c) => c.topics.includes(t.slug)),
   })).filter((t) => t.videos.length >= VIDEO_TOPIC_MIN);
 }
 
 // A video's topic page, for a plain link under it («▶ كل فيديوهات القهوة (84)»): the first of its
 // topics (by its title — the words the cards were sorted by) that has a page.
-export async function topicLinkFor(title: string) {
-  const live = await videoTopics();
-  const slug = topicsOf(title).find((s) => live.some((t) => t.slug === s));
+// `title`: its ARABIC words (what it was sorted by), on an English page too — or the video's own
+// card (`{ key }`: «s-ID», as sorted; none for the 15 test videos, which stay out).
+export async function topicLinkFor(title: string | { key: string }, locale = "ar") {
+  const live = await videoTopics(undefined, locale);
+  const topics = typeof title === "string" ? topicsOf(title) : ((await videoCards()).find((c) => c.key === title.key)?.topics ?? []);
+  const slug = topics.find((s) => live.some((t) => t.slug === s));
   const t = slug ? live.find((x) => x.slug === slug)! : null;
   return t
     ? {
         href: videoTopicPath(t.slug),
-        label: `${t.emoji} كل فيديوهات ${t.name} (${t.videos.length})`,
+        label: locale === "en" ? `${t.emoji} All ${t.name} videos (${t.videos.length})` : `${t.emoji} كل فيديوهات ${t.name} (${t.videos.length})`,
       }
     : null;
 }

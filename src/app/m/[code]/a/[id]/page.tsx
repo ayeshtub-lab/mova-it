@@ -115,7 +115,9 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
   // under a video, a few plain links; under a photo, the covers as before.
   const siblings = await siblingShots(shot, isVideo ? 4 : 12);
   // «🎬 فيديوهات زاومو» (2026-11-29): a video's topic page, as a plain link (not for the 15 test videos).
-  const videoTopic = isVideo && !test && locale === "ar" ? await topicLinkFor(title) : null;
+  // (2026-12-03) On its English page too, to the English topic page — by its card's topics (the
+  // shot here is in the page's language; it was sorted by its Arabic words).
+  const videoTopic = isVideo && !test ? await topicLinkFor({ key: `s-${shot.id}` }, locale) : null;
   // A video with a library sound plays its stamped copy (/v/ID.mp4 — src/app/v): its look is in it
   // already, so not laid on again here.
   const sounded = isVideo ? !!(await readyBranded(shot.id))?.sounded : false;
@@ -349,7 +351,7 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
         )}
         {videoTopic && (
           <Link href={videoTopic.href} className="self-center text-sm font-bold text-secondary underline-offset-4 hover:underline">
-            {videoTopic.label} ←
+            {videoTopic.label} {locale === "en" ? "→" : "←"}
           </Link>
         )}
         {siblings.length > 0 && isVideo && (

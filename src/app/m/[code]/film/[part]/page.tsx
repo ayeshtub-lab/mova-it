@@ -31,7 +31,7 @@ const load = cache(async (code: string, raw: string) => {
   const view = localizeMoment(raw0, locale);
   const part0 = await publicPart(view.code, part);
   const film = part0 && locale === "en" && part0.titleEn ? { ...part0, title: part0.titleEn } : part0;
-  return film ? { view, film } : null;
+  return film ? { view, film, titleAr: raw0.title } : null;
 });
 
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
@@ -69,14 +69,14 @@ export default async function FilmPartPage({ params }: PageProps<"/m/[code]/film
     if (retired) permanentRedirect(inLocale(retired.to, await getLocale()));
     notFound();
   }
-  const { view, film } = found;
+  const { view, film, titleAr } = found;
   const locale = await getLocale();
   const dict = await getDictionary(locale);
   const title = plain(film.title);
   const where = view.place?.name ?? view.placeName;
   // «◀ الجزء السابق · الجزء الجاي ▶», and «🎬 فيديو لحظة تانية»: the next public moment with a film
   // (src/server/next-moments.ts) — the watcher carries on instead of reaching an end.
-  const [numbers, next, videoTopic] = await Promise.all([partNumbers(view.code), nextMoments(view.id), locale === "ar" ? topicLinkFor(plain(view.title)) : null]);
+  const [numbers, next, videoTopic] = await Promise.all([partNumbers(view.code), nextMoments(view.id), topicLinkFor(plain(titleAr), locale)]);
   const at = numbers.indexOf(film.part);
   const before = at > 0 ? numbers[at - 1] : null;
   const after = at >= 0 && at < numbers.length - 1 ? numbers[at + 1] : null;
@@ -159,7 +159,7 @@ export default async function FilmPartPage({ params }: PageProps<"/m/[code]/film
         {/* «🎬 فيديوهات زاومو» (2026-11-29): its topic's page, by the moment's name. */}
         {videoTopic && (
           <Link href={videoTopic.href} className="self-center text-sm font-bold text-secondary underline-offset-4 hover:underline">
-            {videoTopic.label} ←
+            {videoTopic.label} {locale === "en" ? "→" : "←"}
           </Link>
         )}
         {/* A plain link, no cover: this page is the part's watch page, its video the one thing on it
