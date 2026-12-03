@@ -19,7 +19,9 @@ type Shot = { id: string; src: string | null; video: boolean; draft?: boolean; w
 type Mode = "closed" | "loading" | "chat" | "story" | "edit" | "after" | "pick" | "bye";
 
 const IDLE_MS = 3 * 60_000; // no answer for 3 minutes: the chat is closed (a draft if there's enough)
-const HIDE_DAYS = 7; // ✕ on the round button hides it on this device for a week
+// ✕ on the round button hides it on this device until tomorrow (a week until 3/12: his «ليش بتختفي
+// نهائي؟» — not now isn't never).
+const HIDE_DAYS = 1;
 const HIDDEN_KEY = "zawmo-ai-hidden-until";
 const BUBBLE_KEY = "zawmo-ai-bubble"; // «أنا موجود…» once a day
 const MAX_TURNS = 6;
@@ -55,6 +57,8 @@ const T = {
   failed: "ما زبط هلأ، جرّب كمان شوي.",
   blocked: "في كلمة ما بتمشي بالحكاية، عدّلها وجرّب كمان مرة.",
   bubble: "أنا موجود وقت ما بدك ندردش عن صورك وفيديوهاتك 💬",
+  // After ✕ on a chat (3/12): where it went, and that it waits.
+  later: "مش هلأ؟ ولا يهمك، أنا هون 💬 كبّس عليّ وقت ما بدك نحكي عن صورتك",
   open: "احكي مع زاومو AI عن صورك",
   hide: "خبّي الزر",
   draftBadge: "📖 حكاية جاهزة",
@@ -144,7 +148,9 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   const [notice, setNotice] = useState("");
   const [shots, setShots] = useState<Shot[]>([]);
   const [hidden, setHidden] = useState(() => Number(read(HIDDEN_KEY) ?? 0) > Date.now());
-  const [bubble, setBubble] = useState(false);
+  const [bubble, setBubble] = useState<"" | "hello" | "later">("");
+  // The photo of a chat closed with ✕ (3/12): the round button brings that chat back.
+  const later = useRef<string | null>(null);
   const [aboveUpload, setAboveUpload] = useState(false);
   const triedFresh = useRef(false);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -197,7 +203,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
         const today = new Date().toDateString();
         if (d.on && Number(read(HIDDEN_KEY) ?? 0) <= Date.now() && read(BUBBLE_KEY) !== today) {
           write(BUBBLE_KEY, today);
-          setBubble(true);
+          setBubble("hello");
         }
         if (!d.on || live.current.open) return;
         if (d.draft) {
@@ -262,7 +268,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   // «أنا موجود…» once a day, for 5 seconds, when the round button is there.
   useEffect(() => {
     if (!bubble) return;
-    const t = setTimeout(() => setBubble(false), 5000);
+    const t = setTimeout(() => setBubble(""), bubble === "later" ? 7000 : 5000);
     return () => clearTimeout(t);
   }, [bubble]);
 
@@ -307,6 +313,11 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
 
   function closeSheet() {
     if (mode === "chat" && chatId) void post({ action: "close", chatId }); // a draft for later if enough was said
+    // Not now isn't never (his 3/12): the round button stays, says so, and brings this photo back.
+    if (shot && (mode === "chat" || mode === "story" || mode === "edit")) {
+      later.current = shot.id;
+      setBubble("later");
+    }
     setMode("closed");
     reset();
   }
@@ -368,10 +379,21 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   return (
     <>
       {mode === "closed" && !hidden && (
-        <div className="fixed bottom-24 end-4 z-40 flex items-end gap-2 print:hidden sm:bottom-6">
-          {bubble && <span className="max-w-56 rounded-2xl bg-surface px-3 py-2 text-xs font-bold shadow-lg">{T.bubble}</span>}
+        // Above the upload sheet's «نشر» while it's open (3/12: it hid behind that sheet, so ✕ there
+        // looked like the chat was gone for good).
+        <div className={`fixed end-4 flex items-end gap-2 print:hidden ${aboveUpload ? "bottom-[calc(8rem+env(safe-area-inset-bottom))] z-50" : "bottom-24 z-40 sm:bottom-6"}`}>
+          {bubble && <span className="max-w-56 rounded-2xl bg-surface px-3 py-2 text-xs font-bold shadow-lg">{bubble === "later" ? T.later : T.bubble}</span>}
           <div className="relative">
-            <button type="button" onClick={openPicker} aria-label={T.open} className="grid size-14 place-items-center rounded-full bg-surface shadow-lg ring-1 ring-line">
+            <button
+              type="button"
+              onClick={() => {
+                const angleId = later.current;
+                later.current = null;
+                setBubble("");
+                if (angleId) void begin(angleId);
+                else void openPicker();
+              }}
+              aria-label={T.open} className="grid size-14 place-items-center rounded-full bg-surface shadow-lg ring-1 ring-line">
               <ZMark className="size-8" />
             </button>
             <button

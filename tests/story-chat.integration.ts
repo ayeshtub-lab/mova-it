@@ -140,7 +140,7 @@ async function main() {
       assert.equal((await db.storyChat.findUniqueOrThrow({ where: { id: fourth.chatId } })).status, "closed");
     });
 
-    await check("answered then left without a word to the page (a phone): closed on the next visit, a draft if enough was said (3/12)", async () => {
+    await check("answered then left without a word to the page (a phone): closed on the next visit, a draft if enough was said; ✕ then back: the same chat (3/12)", async () => {
       const yesterday = new Date(Date.now() - 86400_000); // (room under the 5-a-day limit for these two)
       await db.storyChat.updateMany({ where: { userId: me.id }, data: { createdAt: yesterday } });
       const e = await shotIn(pub.id, 1);
@@ -155,6 +155,16 @@ async function main() {
       const offer = await chatState(me, later, deps);
       assert.ok(offer.on && "draft" in offer && offer.draft?.chatId === left.chatId, "offered");
       assert.equal((await db.storyChat.findUniqueOrThrow({ where: { id: short.chatId } })).status, "closed");
+      // ✕ before any answer, then the round button brings it back: same chat, same first message, no new call.
+      const g = await shotIn(pub.id, 1);
+      const first = await openChat(me, g.id, deps);
+      await closeChat(me, first.chatId, deps);
+      const calls = asked.length;
+      const back = await openChat(me, g.id, deps);
+      assert.equal(back.chatId, first.chatId);
+      assert.deepEqual(back.messages, first.messages);
+      assert.equal(asked.length, calls, "no new Gemini call");
+      assert.equal((await db.storyChat.findUniqueOrThrow({ where: { id: back.chatId } })).status, "open");
       await db.storyChat.updateMany({ where: { userId: me.id }, data: { createdAt: new Date() } });
     });
 

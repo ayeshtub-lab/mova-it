@@ -267,6 +267,12 @@ export async function openChat(user: User, angleId: string | null, { talk = gemi
   // A draft waiting on the shot they picked: straight to it, no new call.
   const existing = await db.storyChat.findUnique({ where: { angleId: shots[0].id } });
   if (angleId && existing?.status === "draft" && existing.draft) return { chatId: existing.id, shot: await shotCard(shots[0]), messages: existing.messages as ChatMessage[], story: existing.draft };
+  // Closed with ✕ before any answer, and brought back (his 3/12 «بلكي هالوقت ما بده… وبعدين بده»):
+  // the same first message again — no new call, not another of the day's chats.
+  if (angleId && existing && existing.turns === 0 && existing.status !== "published" && (existing.messages as ChatMessage[]).length) {
+    await db.storyChat.update({ where: { id: existing.id }, data: { status: "open" } });
+    return { chatId: existing.id, shot: await shotCard(shots[0]), messages: existing.messages as ChatMessage[], story: null as string | null };
+  }
   if ((await STARTS_PER_DAY(user.id, now)) >= CHATS_PER_DAY) throw new ChatError("daily_limit");
 
   const pictures = (await Promise.all(shots.map(see))).map((data, i) => ({ data, i })).filter((p) => p.data);
