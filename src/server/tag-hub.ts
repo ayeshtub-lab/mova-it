@@ -23,6 +23,8 @@ export async function tagFamily(rawTag: string) {
 
 // How many of its photos a collection page shows (small copies, loaded as the visitor scrolls).
 const HUB_PHOTOS = 36;
+// Words in a tag that don't name its subject («صور_قهوة_حقيقية» is about قهوة).
+const GENERIC_WORDS = new Set(["صور", "صورة", "صوره", "حقيقية", "حقيقي", "حقيقيه", "جميلة", "جميل", "جميله", "طبيعية", "طبيعي", "منزلية", "منزلي", "بالبيت", "البيت", "في"]);
 
 async function compute(rawTag: string, also: string[]) {
   const tag = normalizeTag(rawTag);
@@ -47,6 +49,10 @@ async function compute(rawTag: string, also: string[]) {
   });
   // "contains" also matches #tagger for #tag: exact tags only.
   const has = (text: string | null) => hashtagsIn(text).some((t) => tags.includes(t));
+  // A picture's own tags on the page's subject: the exact tag, or one with the subject's word in it
+  // (#قهوة_الصباح and #فنجان_قهوة are coffee on /tag/قهوة; #صور_ازهار_جميلة is not).
+  const core = new Set(tags.flatMap((t) => t.split("_")).filter((w) => [...w].length >= 3 && !GENERIC_WORDS.has(w)));
+  const aboutIt = (text: string | null) => hashtagsIn(text).some((t) => tags.includes(t) || t.split("_").some((w) => core.has(w)));
   const mine = moments.filter((m) => has(m.description) || m.angles.some((a) => has(a.aiText)));
   if (!mine.length) return null;
 
@@ -54,16 +60,21 @@ async function compute(rawTag: string, also: string[]) {
   // A few of its newest pictures of the topic, for a cover (src/app/discover «مواضيع»).
   const covers: string[] = [];
   let shots = 0;
+  let counted = 0; // moments that gave the page at least one picture of its topic
   let latest = 0;
   const beside = new Map<string, number>();
   // The topic's own photos, newest first (2026-11-20, the 18/11 experts' meeting): what a visitor
   // from «صور قهوة حقيقية» came for — the photos themselves, not 13 moment covers.
   const photos: { id: string; code: string; alt: string; by: string; at: number }[] = [];
   for (const m of mine) {
-    // Only the pictures of this topic: all of a moment's when its description carries the tag,
-    // else those whose own line does (a «روقان» moment of sky photos isn't 40 coffee photos).
+    // Only the pictures of this topic — by each picture's OWN tags (the content check gives every
+    // shot its own: a rose is «#صور_ازهار_جميلة», a kunafa tray «#صور_حلويات_حقيقية»). The moment's
+    // description speaks only for a picture with no tags of its own. (4/12, his «صلّحها»: «قهوة المساء
+    // راوق حقيقية» has #قهوة in its description, so its 49 photos — roses, plants, kunafa — filled the
+    // top of /tag/قهوة, Google's favourite coffee page: its first 9 photos weren't coffee.)
     const whole = has(m.description);
-    const ofTopic = whole ? m.angles : m.angles.filter((a) => has(a.aiText));
+    const ofTopic = m.angles.filter((a) => has(a.aiText) || (whole && (aboutIt(a.aiText) || hashtagsIn(a.aiText).length === 0)));
+    if (ofTopic.length) counted++;
     shots += ofTopic.length;
     for (const a of ofTopic.slice(-2)) if (covers.length < 6) covers.push(a.id);
     for (const a of ofTopic) {
@@ -91,7 +102,7 @@ async function compute(rawTag: string, also: string[]) {
     .map(([t]) => t);
 
   return {
-    moments: mine.length,
+    moments: counted,
     shots,
     people: people.size,
     latest: latest ? new Date(latest).toISOString() : null,
@@ -104,7 +115,7 @@ async function compute(rawTag: string, also: string[]) {
   };
 }
 
-export const tagHub = (tag: string, also: string[] = []) => unstable_cache(() => compute(tag, also), ["tag-hub-5", normalizeTag(tag), ...also.map(normalizeTag)], { revalidate: 3600 })();
+export const tagHub = (tag: string, also: string[] = []) => unstable_cache(() => compute(tag, also), ["tag-hub-6", normalizeTag(tag), ...also.map(normalizeTag)], { revalidate: 3600 })();
 
 // «📂 مواضيع بزاومو» on /discover: each collection page as a card — its words, how many pictures,
 // and a cover of its own (never the same picture on two cards). The most pictures first.
