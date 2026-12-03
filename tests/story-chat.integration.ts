@@ -140,6 +140,24 @@ async function main() {
       assert.equal((await db.storyChat.findUniqueOrThrow({ where: { id: fourth.chatId } })).status, "closed");
     });
 
+    await check("answered then left without a word to the page (a phone): closed on the next visit, a draft if enough was said (3/12)", async () => {
+      const yesterday = new Date(Date.now() - 86400_000); // (room under the 5-a-day limit for these two)
+      await db.storyChat.updateMany({ where: { userId: me.id }, data: { createdAt: yesterday } });
+      const e = await shotIn(pub.id, 1);
+      const left = await openChat(me, e.id, deps);
+      await reply(me, left.chatId, "هاي من حديقة بيتي بجنين، زرعتها قبل تلات سنين وبسقيها كل تلات أيام", deps);
+      const f = await shotIn(pub.id, 1);
+      const short = await openChat(me, f.id, deps);
+      await reply(me, short.chatId, "آه حلوة", deps);
+      const later = new Date(Date.now() + 11 * 60_000);
+      assert.equal((await chatState(me, new Date(Date.now() + 5 * 60_000), deps)).on, true);
+      assert.equal((await db.storyChat.findUniqueOrThrow({ where: { id: left.chatId } })).status, "open", "5 minutes: still theirs");
+      const offer = await chatState(me, later, deps);
+      assert.ok(offer.on && "draft" in offer && offer.draft?.chatId === left.chatId, "offered");
+      assert.equal((await db.storyChat.findUniqueOrThrow({ where: { id: short.chatId } })).status, "closed");
+      await db.storyChat.updateMany({ where: { userId: me.id }, data: { createdAt: new Date() } });
+    });
+
     await check("the button: own public shots without a story, drafts first; friends-only never", async () => {
       const shots = await pickable(me);
       assert.ok(shots.length >= 3);

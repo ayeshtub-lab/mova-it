@@ -44,8 +44,9 @@ const T = {
   published: "تمام، نزلت حكايتك تحت الصورة 🌿 وهيك صار لصورتك فرصة أكبر توصل للناس بجوجل. بتحب تحكيلنا عن صورة تانية؟",
   yes: "آه، بختار صورة",
   no: "لأ، شكراً",
-  waiting: "تمام، حكايتك صارت تحت صورتك 🌿 بتحب تحكيلي عن صورة تانية؟ وبالآخر كبّس «🚀 نشر» لتطلع صورك وحكاياتها مع بعض.",
-  ok: "👍 تمام",
+  // (his 3/12: after «صورة تانية» the first photo still wasn't up — it waits for «نشر», say so plainly)
+  waiting: "تمام، حكايتك صارت تحت صورتك 🌿 بس صورتك لسا ما نزلت: كبّس «🚀 انشر صوري هلأ» لتطلع مع حكايتها، أو احكيلي عن صورة تانية قبل.",
+  publishNow: "🚀 انشر صوري هلأ",
   another: "📸 صورة تانية",
   bye: "يسلموا إيديك، أنا موجود وقت ما بدك 🌿",
   pick: "اختار صورة بدك تحكيلنا عنها:",
@@ -144,6 +145,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   const [shots, setShots] = useState<Shot[]>([]);
   const [hidden, setHidden] = useState(() => Number(read(HIDDEN_KEY) ?? 0) > Date.now());
   const [bubble, setBubble] = useState(false);
+  const [aboveUpload, setAboveUpload] = useState(false);
   const triedFresh = useRef(false);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const live = useRef({ chatId: "", open: false });
@@ -247,6 +249,15 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       timers.forEach(clearTimeout);
     };
   }, [begin]);
+
+  // While the upload sheet is open (AngleUploader) the chat sits above its «نشر» button instead of
+  // on it (3/12: 15 of 25 members' chats were closed seconds after opening — it covered «نشر»).
+  useEffect(() => {
+    const look = () => setAboveUpload(!!(window as { zawmoUploadOpen?: boolean }).zawmoUploadOpen);
+    look();
+    addEventListener("zawmo:upload-sheet", look);
+    return () => removeEventListener("zawmo:upload-sheet", look);
+  }, []);
 
   // «أنا موجود…» once a day, for 5 seconds, when the round button is there.
   useEffect(() => {
@@ -379,7 +390,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       )}
 
       {mode !== "closed" && (
-        <section role="dialog" aria-label={T.name} className="animate-[story-chat-in_250ms_ease-out] fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[75vh] w-full max-w-lg flex-col rounded-t-3xl bg-background shadow-2xl ring-1 ring-line print:hidden">
+        <section role="dialog" aria-label={T.name} className={`animate-[story-chat-in_250ms_ease-out] fixed inset-x-0 z-50 mx-auto flex w-full max-w-lg flex-col bg-background shadow-2xl ring-1 ring-line print:hidden ${aboveUpload ? "bottom-[calc(7rem+env(safe-area-inset-bottom))] max-h-[min(60vh,calc(100dvh-9rem))] rounded-3xl" : "bottom-0 max-h-[75vh] rounded-t-3xl"}`}>
           <header className="flex items-center gap-3 border-b border-line px-4 py-3">
             <Avatar />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -446,18 +457,19 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
                     صورة ثانية») — the picker shows them first. */}
                 {waiting ? (
                   <div className="flex gap-2">
-                    <button type="button" onClick={openPicker} className="min-h-11 flex-1 rounded-full bg-secondary px-4 font-bold text-white dark:text-background">
-                      {T.another}
-                    </button>
                     <button
                       type="button"
                       onClick={() => {
+                        dispatchEvent(new Event("zawmo:publish-now")); // AngleUploader's «نشر»
                         setMode("closed");
                         reset();
                       }}
-                      className="min-h-11 rounded-full bg-accent px-4 font-extrabold text-white"
+                      className="min-h-11 flex-1 rounded-full bg-accent px-4 font-extrabold text-white"
                     >
-                      {T.ok}
+                      {T.publishNow}
+                    </button>
+                    <button type="button" onClick={openPicker} className="min-h-11 rounded-full bg-secondary px-4 font-bold text-white dark:text-background">
+                      {T.another}
                     </button>
                   </div>
                 ) : (

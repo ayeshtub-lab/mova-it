@@ -620,6 +620,31 @@ export function AngleUploader({
 
   const disabled = busy ? "pointer-events-none opacity-60" : "";
 
+  // «🚀 انشر صوري هلأ» in «💬 زاومو AI» (his 3/12: after a story and «صورة تانية» the first photo
+  // still wasn't up): the chat presses this sheet's «نشر», only when that button could be pressed.
+  const publishNow = useRef<() => void>(() => {});
+  useEffect(() => {
+    publishNow.current = () => {
+      if (sortHref) {
+        if (!busy && !saving && drafts.length) router.push(sortHref);
+      } else if (!preparing && !publishing && !saving && drafts.length + onTheWay.length > 0 && !missingName) void publishAll();
+    };
+  });
+  useEffect(() => {
+    const go = () => publishNow.current();
+    addEventListener("zawmo:publish-now", go);
+    return () => removeEventListener("zawmo:publish-now", go);
+  }, []);
+  // The chat sits above this sheet's «نشر» while the sheet is open (3/12: it covered it).
+  useEffect(() => {
+    (window as { zawmoUploadOpen?: boolean }).zawmoUploadOpen = open;
+    dispatchEvent(new Event("zawmo:upload-sheet"));
+    return () => {
+      (window as { zawmoUploadOpen?: boolean }).zawmoUploadOpen = false;
+      dispatchEvent(new Event("zawmo:upload-sheet"));
+    };
+  }, [open]);
+
   return (
     <div className="flex flex-col gap-3">
       {/* Like TikTok: the sound first, then shoot or pick — it goes on the shot by itself. */}

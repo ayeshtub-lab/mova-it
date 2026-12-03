@@ -28,6 +28,7 @@ export const DRAFT_MIN_WORDS = 12; // left half-way: enough of their words to ma
 export const MESSAGE_MAX = 400; // characters in one message of theirs
 const FRESH_MS = 12 * 3600_000; // shots this recent open the chat by themselves
 const PICK_DAYS = 30; // shots offered by the button
+const LEFT_MS = 10 * 60_000; // an answered chat quiet this long was left (the page shuts it at 3)
 const BATCH = 4; // at most this many pictures shown to Gemini to pick the best
 
 export type ChatMessage = { by: "ai" | "me"; text: string };
@@ -76,10 +77,22 @@ export async function freshShots(user: Pick<User, "id">, now = new Date()) {
   return shots.filter((s) => s.momentId === shots[0].momentId).slice(0, BATCH);
 }
 
-// What the page needs on load (no Gemini here): is the chat on, is there something just uploaded to
+// What the page needs on load (Gemini only to finish a chat they left half-way): is the chat on, is there something just uploaded to
 // open it for, or a story left as a draft to offer once.
-export async function chatState(user: User, now = new Date()) {
+export async function chatState(user: User, now = new Date(), { talk = geminiTalk }: Deps = {}) {
   if (!storyChatFor(user)) return { on: false as const };
+  // A chat they answered and then left (a phone often never says the page was left, so it stayed
+  // «open» — 3/12: Nareman's): closed now, a draft if they said enough, offered just below.
+  const left = await db.storyChat.findMany({
+    where: { userId: user.id, status: "open", turns: { gt: 0 }, updatedAt: { lt: new Date(now.getTime() - LEFT_MS) } },
+    take: 3,
+    include: { angle: { select: shotSelect } },
+  });
+  for (const chat of left) {
+    const messages = chat.messages as ChatMessage[];
+    if (storyWords(theirWords(messages)) >= DRAFT_MIN_WORDS) await assemble(chat.id, messages, chat.angle, talk).catch(() => null);
+    else await db.storyChat.update({ where: { id: chat.id }, data: { status: "closed" } });
+  }
   const draft = await db.storyChat.findFirst({
     where: { userId: user.id, status: "draft", shownAt: null, draft: { not: null }, angle: ownPublic(user.id) },
     orderBy: { updatedAt: "desc" },
