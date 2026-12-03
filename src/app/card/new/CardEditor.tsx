@@ -9,6 +9,7 @@ import {
   CARD_FRAMES,
   CARD_PLACES,
   CARD_SIZE,
+  CARD_GEMINI,
   CARD_TEXT_MAX,
   CARD_TILT,
   DEFAULT_CARD_STYLE,
@@ -273,7 +274,7 @@ export function CardEditor({
   const drag = useRef<{ id: number; px: number; py: number; x: number; y: number } | null>(null);
   const chosen = useRef(!!edit); // the colour was picked by hand (or the card's own): no automatic one
   const [ready, setReady] = useState(false);
-  const [ideas, setIdeas] = useState<Idea[] | null>(picture.shotId ? null : []);
+  const [ideas, setIdeas] = useState<Idea[] | null>(picture.shotId && CARD_GEMINI ? null : []);
   const [tab, setTab] = useState<Tab | null>(null);
   const [text, setText] = useState(edit?.text ?? "");
   const [kind, setKind] = useState<CardKind>(edit?.kind ?? "other");
@@ -311,7 +312,8 @@ export function CardEditor({
       setReady(true);
     };
     el.src = picture.image;
-    if (!picture.shotId) return;
+    // (3/12) Gemini's lines off (src/lib/card-styles.ts): the ready lines only, nothing asked.
+    if (!picture.shotId || !CARD_GEMINI) return;
     fetch(`/api/cards/ideas?shot=${picture.shotId}${lang === "en" ? "&lang=en" : ""}`)
       .then((r) => (r.ok ? r.json() : { ideas: [] }))
       .then((d: { ideas?: Idea[]; look?: Look | null }) => {
@@ -555,7 +557,7 @@ export function CardEditor({
   const geminiOf = (k: CardKind) => (ideas ?? []).filter((i) => i.kind === k);
   const shown: Idea[] = tab
     ? [...geminiOf(tab), ...readyOf(tab).filter((r) => !geminiOf(tab).some((g) => g.text === r.text))]
-    : picture.shotId
+    : picture.shotId && CARD_GEMINI
       ? (ideas ?? [])
       : everyday.slice(0, 5).flatMap((k) => readyOf(k).slice(0, 2));
   const loading = ideas === null && (!tab || !isOccasion(tab));
@@ -577,7 +579,7 @@ export function CardEditor({
   // under the picture and every change shows on it (his ask, 2026-10-24).
   const words = editing ? (
     <section className="flex flex-col gap-2">
-      <h2 className="text-base font-extrabold">{picture.shotId ? labels.ideas : labels.readyLines}</h2>
+      <h2 className="text-base font-extrabold">{picture.shotId && CARD_GEMINI ? labels.ideas : labels.readyLines}</h2>
       <div className={scroller}>
         <button type="button" onClick={() => setTab(null)} className={chip(!tab)}>
           ✨

@@ -9,7 +9,10 @@ import { CANONICAL_HOST } from "@/lib/hosts";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/", disallow: ["/api/", "/admin", "/inbox", "/new", "/account", "/auth/", "/*?_rsc=", "/*&_rsc="] },
+      { userAgent: "*", allow: "/", disallow: ["/api/", "/admin", "/inbox", "/new", "/account", "/auth/", "/*?_rsc=", "/*&_rsc=", "/card/new", "/en/card/new"] },
+      // (3/12) «💌 اعملها بطاقة» is a tool, not a page (noindex): Meta's indexer (meta-webindexer)
+      // opened it for every picture, 1,040 times a day, and called the API behind it — robots'
+      // «/api/» notwithstanding.
       // Meta's crawler for training its AI (2026-11-18): 30K of 152K requests a week, no visitor in
       // return. Only it — facebookexternalhit (the picture when a link is shared on Facebook or
       // WhatsApp) and Meta-ExternalFetcher (a person's own request) are other names and stay open.

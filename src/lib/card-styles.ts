@@ -4,6 +4,12 @@
 // Out in the open: the «💌 اعملها بطاقة» button on shot pages, and card pages open to search
 // (his OK after trying it, 2026-10-23: «اجعلها للكل»).
 export const CARDS_PUBLIC = true;
+// Gemini's part in cards (his call, 3/12 «وقف جيمناي عن عمل البطاقات العربي والانجليزي»): off.
+// No lines written for a picture on «💌 اعملها بطاقة» (the ready lines instead — Meta's crawler
+// opened the page 1,040 times on 3/12, each a Gemini call of ~15 s), and no daily ready cards
+// (src/server/auto-cards.ts — the English ones and Thursday's Friday cards). A card's own words are
+// still checked before it is public.
+export const CARD_GEMINI = false;
 
 export const CARD_KINDS = ["morning", "evening", "love", "wisdom", "friday", "coffee", "ramadan", "fitr", "adha", "mawlid", "other"] as const;
 export type CardKind = (typeof CARD_KINDS)[number];

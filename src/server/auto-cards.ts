@@ -3,7 +3,7 @@ import sharp from "sharp";
 import ar from "@/i18n/dictionaries/ar.json";
 import en from "@/i18n/dictionaries/en.json";
 import { db } from "@/lib/db";
-import { cardLang, DEFAULT_CARD_STYLE, type CardKind } from "@/lib/card-styles";
+import { CARD_GEMINI, cardLang, DEFAULT_CARD_STYLE, type CardKind } from "@/lib/card-styles";
 import { STATUS_PILOT } from "@/lib/status-pilot";
 import { cardIdeas, CardError, publishCard, type CardLook } from "@/server/cards";
 import { systemUser } from "@/server/daily";
@@ -144,6 +144,8 @@ export async function makeCards(lang: "ar" | "en", count: number, kind?: CardKin
 // The daily run (src/app/api/cron/cards): English up to the seed, then 2 a day; Thursdays (Mecca)
 // the Friday cards too.
 export async function dailyCards(now = new Date()) {
+  // (3/12) Off with Gemini's part in cards (src/lib/card-styles.ts CARD_GEMINI).
+  if (!CARD_GEMINI) return { en: 0, fridayAr: 0, fridayEn: 0, off: true };
   const zawmo = await systemUser();
   const english = (await db.card.findMany({ where: { creatorId: zawmo.id }, select: { text: true } })).filter((c) => cardLang(c.text) === "en").length;
   const en = await makeCards("en", english < ENGLISH_SEED ? Math.min(SEED_PER_RUN, ENGLISH_SEED - english) : DAILY_EN);

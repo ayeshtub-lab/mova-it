@@ -1,7 +1,7 @@
 import { del, put } from "@vercel/blob";
 import { unstable_cache } from "next/cache";
 import sharp from "sharp";
-import { cardLang, CARD_TEXT_MAX, isCardKind, isCardStyle, type CardKind } from "@/lib/card-styles";
+import { CARD_GEMINI, cardLang, CARD_TEXT_MAX, isCardKind, isCardStyle, type CardKind } from "@/lib/card-styles";
 import { db } from "@/lib/db";
 import { isScene, type Scene } from "@/lib/scenes";
 import type { User } from "@/generated/prisma/client";
@@ -98,7 +98,7 @@ export function cardIdeasOf(raw: unknown): CardIdea[] {
 
 async function askIdeas(angleId: string, lang: "ar" | "en" = "ar"): Promise<{ ideas: CardIdea[]; look: CardLook | null }> {
   const none = { ideas: [], look: null };
-  if (!screeningEnabled()) return none;
+  if (!CARD_GEMINI || !screeningEnabled()) return none;
   const shot = await publicShot(angleId);
   const path = shot && (shot.smallPath ?? (shot.mediaType === "PHOTO" ? shot.mediaPath : shot.thumbPath));
   const url = path ? await viewUrl(path) : null;
