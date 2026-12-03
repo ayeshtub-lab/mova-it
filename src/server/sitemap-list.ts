@@ -33,6 +33,27 @@ import { sitemapAuthors, sitemapEntries, sitemapShots, sitemapSoundKeys, sitemap
 // still listed under its moment, for Google Images).
 const EN_IN_SITEMAP = false;
 const PHOTO_PAGES_IN_SITEMAP = false;
+// …back for 200 of them, a test (his OK 3/12 «رجعهم»): every photo has its own title (Gemini's
+// aiTitle — «فنجان قهوة مع شوكولاتة»), and those exact titles won our rare-search clicks at #1, but
+// out of the map Google only saw them under their moment's broad title. Trust has grown since 29/10
+// (1,110 pages indexed, was 280). The photos with the most detailed titles that no other photo shares,
+// uploaded before the test began — a fixed set, so it can be measured (indexed count, long-tail clicks).
+const PHOTO_TEST_SIZE = 200;
+const PHOTO_TEST_BEFORE = new Date("2026-12-04T00:00:00+02:00");
+const PHOTO_TEST_MIN_WORDS = 6;
+function photoTestIds(shots: { id: string; mediaType: string; note: string | null; aiTitle: string | null; uploadedAt: Date }[]) {
+  const words = (t: string) => t.trim().split(/\s+/).length;
+  const seen = new Map<string, number>();
+  for (const s of shots) if (s.aiTitle) seen.set(s.aiTitle.trim(), (seen.get(s.aiTitle.trim()) ?? 0) + 1);
+  return new Set(
+    shots
+      .filter((s) => s.mediaType === "PHOTO" && !s.note?.trim() && s.aiTitle && s.uploadedAt < PHOTO_TEST_BEFORE)
+      .filter((s) => seen.get(s.aiTitle!.trim()) === 1 && words(s.aiTitle!) >= PHOTO_TEST_MIN_WORDS)
+      .sort((a, b) => words(b.aiTitle!) - words(a.aiTitle!) || a.uploadedAt.getTime() - b.uploadedAt.getTime() || a.id.localeCompare(b.id))
+      .slice(0, PHOTO_TEST_SIZE)
+      .map((s) => s.id),
+  );
+}
 // The English map of its own (2026-11-20, his OK): its 200 strongest pages, measured apart.
 const EN_SITEMAP_SIZE = 200;
 
@@ -65,6 +86,7 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     lang === "ar" ? buildVideoCards().then((cards) => videoTopics(cards)) : [],
   ]);
   const ordinals = shotOrdinals(shots);
+  const photoTest = photoTestIds(shots);
   // A moment lists its shots' pictures too (newest first; Google reads up to 1000 a page).
   const pictures = new Map<string, string[]>();
   for (const s of shots) {
@@ -137,7 +159,7 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     // 20/11): not «one picture and a line» but words of its own — and out of the map, Google
     // knew none of 12–19/11's photo pages a week on (the moment's page re-read every few weeks).
     ...shots
-      .filter((s) => s.mediaType === "PHOTO" && (PHOTO_PAGES_IN_SITEMAP || !!s.note?.trim()))
+      .filter((s) => s.mediaType === "PHOTO" && (PHOTO_PAGES_IN_SITEMAP || !!s.note?.trim() || photoTest.has(s.id)))
       .map((s) => ({ url: `${base}${shotPath(s)}`, lastModified: s.uploadedAt, changeFrequency: "monthly" as const, priority: 0.4, images: [`${base}/i/${s.id}.jpg`] })),
     // Who shot them: a member's page with their public shots (E-E-A-T).
     ...authors.map((a) => ({ url: `${base}/u/${a.id}`, lastModified: a.updatedAt, changeFrequency: "weekly" as const, priority: 0.5 })),
