@@ -36,11 +36,12 @@ const PHOTO_PAGES_IN_SITEMAP = false;
 // …back for 200 of them, a test (his OK 3/12 «رجعهم»): every photo has its own title (Gemini's
 // aiTitle — «فنجان قهوة مع شوكولاتة»), and those exact titles won our rare-search clicks at #1, but
 // out of the map Google only saw them under their moment's broad title. Trust has grown since 29/10
-// (1,110 pages indexed, was 280). The photos with the most detailed titles that no other photo shares,
-// uploaded before the test began — a fixed set, so it can be measured (indexed count, long-tail clicks).
+// (1,110 pages indexed, was 280). Titles in the searcher's own words: they start with «صور/صورة» (his
+// catch 3/12: «ثمار تين طازجة في وعاء وردي» describes a picture, nobody searches it — the longest titles
+// were the most descriptive), 5–8 words, no other photo sharing the title; uploaded before the test
+// began, oldest first — a fixed set, so it can be measured (indexed count, long-tail clicks).
 const PHOTO_TEST_SIZE = 200;
 const PHOTO_TEST_BEFORE = new Date("2026-12-04T00:00:00+02:00");
-const PHOTO_TEST_MIN_WORDS = 6;
 function photoTestIds(shots: { id: string; mediaType: string; note: string | null; aiTitle: string | null; uploadedAt: Date }[]) {
   const words = (t: string) => t.trim().split(/\s+/).length;
   const seen = new Map<string, number>();
@@ -48,8 +49,8 @@ function photoTestIds(shots: { id: string; mediaType: string; note: string | nul
   return new Set(
     shots
       .filter((s) => s.mediaType === "PHOTO" && !s.note?.trim() && s.aiTitle && s.uploadedAt < PHOTO_TEST_BEFORE)
-      .filter((s) => seen.get(s.aiTitle!.trim()) === 1 && words(s.aiTitle!) >= PHOTO_TEST_MIN_WORDS)
-      .sort((a, b) => words(b.aiTitle!) - words(a.aiTitle!) || a.uploadedAt.getTime() - b.uploadedAt.getTime() || a.id.localeCompare(b.id))
+      .filter((s) => /^صور(ة)?\s/.test(s.aiTitle!.trim()) && seen.get(s.aiTitle!.trim()) === 1 && words(s.aiTitle!) >= 5 && words(s.aiTitle!) <= 8)
+      .sort((a, b) => a.uploadedAt.getTime() - b.uploadedAt.getTime() || a.id.localeCompare(b.id))
       .slice(0, PHOTO_TEST_SIZE)
       .map((s) => s.id),
   );
