@@ -100,6 +100,41 @@ export const searchesForGemini = cache(async (take = 30) => {
   return [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, take).map(([q]) => q);
 });
 
+// For Gemini, by topic (his OK 4/12, after the 3/12 title audit): the top 30 site-wide were nearly
+// all coffee, so a cloud, a rose or a tomato never met the words people search for it («صور غيوم»,
+// «صور ازهار جميلة», «صور طماطم» — all stored here weekly). Each topic's own searches, the most
+// shown first, from every stored week. Never «كأنها لك» (his 4/12 decision: tag pages only, not a
+// picture's title), never a misspelling («صوره», «صورخيار») or the site's name.
+const TOPICS: [string, RegExp][] = [
+  ["قهوة", /قهو|فنجان|فناجين|ركوة|كوفي/],
+  ["حلويات", /حلويات|حلو(?=\s|$)|شوكولا|كلير|كنافة|بقلاوة|كيك|معمول|كعك/],
+  ["خضار", /خضار|خضر|خضروات|طماط|بندورة|خيار|فلفل|فليفلة|يقطين|ذرة|عرنوس|باذنجان|كوسا/],
+  ["زيتون", /زيتون/],
+  ["فواكه", /عنب|دالية|تين|رمان|فواكه|ليمون|برتقال|تفاح/],
+  ["زرع ونباتات", /نبات|زرع|زراع|مزرع|شتل|حديقة|شجر|صنوبر/],
+  ["ورد وزهور", /ورد|زهور|زهر|ازهار|أزهار/],
+  ["غيوم وسماء", /غيوم|غيم|سحب|سماء|سما(?=\s|$)/],
+  ["قمر وليل", /قمر|ليل|بدر/],
+  ["غروب وشروق", /غروب|شروق|شفق/],
+  ["شتاء ومطر", /شتاء|شتا(?=\s|$)|شتوي|مطر|ثلج/],
+  ["روقان", /روقان|رايق|راوق|هدوء/],
+  ["حيوانات", /قطط|قطة|حيوان|طيور|عصافير|خيل|خروف/],
+  ["طبيعة", /طبيعة|جبل|سفح|وادي/],
+  ["صوف وشغل يدوي", /صوف|كروشيه|تطريز/],
+  ["نار وحطب", /حطب|طابون|موقد/],
+];
+export const searchTopicsForGemini = cache(async (perTopic = 6) => {
+  const rows = await db.searchTerm.groupBy({ by: ["query"], _sum: { impressions: true, clicks: true } });
+  const ranked = rows
+    .map((r) => ({ q: r.query.replace(/\s+/g, " ").trim(), score: (r._sum.impressions ?? 0) + (r._sum.clicks ?? 0) * 10 }))
+    // (not a card's or a sound's search — «صباح الخير», «mp3» — nor a town: «صور الخضر», «زيتون العوجا»)
+    .filter(({ q }) => /[؀-ۿ]/.test(q) && !/[a-z0-9٠-٩]|زاوم|زموو|كأنها|كانها|صور[^\sة]|صورت|صور صور|صباح|مساء|جمعة|صوت|الخضر(?!و)|العوجا/i.test(q) && q.split(" ").length >= 2 && q.split(" ").length <= 6)
+    .sort((a, b) => b.score - a.score);
+  // Each search under its first topic only («صور فنجان قهوة في الطبيعة» is coffee).
+  const topicOf = (q: string) => TOPICS.find(([, re]) => re.test(q))?.[0];
+  return TOPICS.map(([topic]) => ({ topic, searches: ranked.filter(({ q }) => topicOf(q) === topic).slice(0, perTopic).map(({ q }) => q) })).filter((t) => t.searches.length);
+});
+
 // ── The weekly SEO check (2026-10-19) ──────────────────────────────────────────────────────────
 // Mondays, with the searches above: what Search Console itself says, so a problem is seen by us and
 // not found by chance (the sitemap's 873 schema errors were):

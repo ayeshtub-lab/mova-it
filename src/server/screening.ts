@@ -93,7 +93,7 @@ const SEO = `
 
 Now write for search engines (Google Images and Google Video), as a senior SEO lead would. Google ranks a picture by the words around it, so name what is IN it, in the words people type to find such a picture. Every word must be true of what is seen — and when two similar things can't be told apart (coffee or tea, a lemon or a lime), use the general word («مشروب ساخن», «حمضيات»), never a guess.
 
-"seo_title": Arabic, 4 to 9 words — the main subject first, then its setting, general and wide: the words people search with across the whole Arab world («صور قهوة حقيقية», «صور حلويات حقيقية», «صور خضار»), never narrowed to one town. NO place name in the title — no village, city, governorate or country (2026-10-21: not one search came with a place in it) — unless the place itself is what the picture is of, a famous landmark people search by name (كنيسة المهد، المسجد الأقصى، قبة الصخرة، البحر الميت). For example «فنجان قهوة عربية بين أشجار الزيتون», «زفة العريس على الأكتاف في عرس فلسطيني», «حبات طماطم حمراء طازجة في الحقل». The place belongs in the description, once. Never the year or a date in the title (they belong in the description). No emoji, hashtags, quotation marks or app name.
+"seo_title": Arabic, 4 to 8 words, written the way people SEARCH for such a picture (his call 4/12: a title that starts with the search gets seen twice as often as a description). It STARTS with the search phrase — for a photo «صور» and the subject as people type it («صور فنجان قهوة حقيقي», «صور غيوم», «صور ازهار جميلة», «صور طماطم»); for a video the subject phrase without «صور» or «فيديو» — then ONE distinct detail that is true of THIS picture and tells it apart (what is beside it, a colour, where it stands: «مع شوكولاتة», «على شرفة البيت», «بين أشجار الزيتون»). General and wide: the words people search with across the whole Arab world, never narrowed to one town. NO place name in the title — no village, city, governorate or country (2026-10-21: not one search came with a place in it) — unless the place itself is what the picture is of, a famous landmark people search by name (كنيسة المهد، المسجد الأقصى، قبة الصخرة، البحر الميت). Never «كأنها لك». For example «صور فنجان قهوة حقيقي مع شوكولاتة», «صور غيوم بيضاء فوق أشجار الزيتون», «صور طماطم حمراء طازجة في الحقل»; a video: «زفة العريس على الأكتاف في عرس فلسطيني». The place belongs in the description, once. Never the year or a date in the title (they belong in the description). No emoji, hashtags, quotation marks or app name.
 
 "description": Arabic, one or two factual sentences, 18 to 35 words, naming concretely what is in the picture: the objects and their kind (Arabic coffee, a white cup, ripe tomatoes, olive trees), colours and materials, what the people are doing (never who they are), the setting (indoors or outdoors, in nature, between trees, by the sea, a street, a hall), and the time of day or season when clear. Say it is a real photo («صورة حقيقية») or a real video («فيديو حقيقي»). Mention the place and the year when they are given below — never invent a place. Use «قديمة» only for a clearly old picture (an old print, faded film colours) or a year long ago, «تراثي» or «تقليدي» only for traditional dress, dance or crafts actually seen, «نادرة» only for something genuinely rare. Never mood words with nothing behind them («أجواء مبهجة», «ساحرة», «رائعة»), no emoji, no quotation marks.
 
@@ -238,16 +238,24 @@ export async function videoAudio(url: string) {
 }
 
 // What the app knows for sure about the shot, given to Gemini for its title and description.
-export type ShotContext = { moment?: string | null; place?: string | null; placeEn?: string | null; year?: number | null; searches?: string[]; uploader?: string | null };
+export type SearchTopic = { topic: string; searches: string[] };
+export type ShotContext = { moment?: string | null; place?: string | null; placeEn?: string | null; year?: number | null; topics?: SearchTopic[]; siblings?: string[]; uploader?: string | null };
+// Real Google searches by topic (src/server/search-console.ts searchTopicsForGemini) — the title
+// starts with one only when it truly describes the picture, never forced onto another — and the
+// titles the moment's other pictures already have, so two pictures never share one (4/12).
+export const searchesLine = (topics?: SearchTopic[], siblings?: string[]) => {
+  const searches = topics?.length
+    ? `\n\nSearches people really make on Google for pictures like these, by topic, the most made first: ${topics.map((t) => `${t.topic}: ${t.searches.map((q) => `«${q}»`).join("، ")}`).join("; ")}. Find THIS picture's topic: when one of its searches truly describes what is seen, START "seo_title" with that search's exact words, then add one detail; when none fits, start with the plain phrase people would type for what is seen. Never use a search that doesn't describe the picture.`
+    : "";
+  const taken = siblings?.length
+    ? `\n\nOther pictures in this same moment already have these titles: ${siblings.map((t) => `«${t}»`).join("، ")}. Yours must not repeat any of them — choose a different detail that is true of THIS picture.`
+    : "";
+  return searches + taken;
+};
 const contextLine = (c?: ShotContext) => {
   const known = [c?.moment && `the moment's name: «${c.moment}»`, c?.place && `the place: ${c.place}${c.placeEn ? ` (in English: ${c.placeEn})` : ""}`, c?.year && `taken in ${c.year}`].filter(Boolean);
   const facts = known.length ? `\n\nKnown for sure about this shot (use them): ${known.join("; ")}.` : "";
-  // Real Google searches that already bring people to Zawmo (Search Console): one is used only
-  // when it truly describes what is seen — never forced onto an unrelated picture.
-  const searches = c?.searches?.length
-    ? `\n\nSearches people really make on Google that already find Zawmo: ${c.searches.map((q) => `«${q}»`).join("، ")}. When one of them truly describes what is seen in THIS picture, use its exact words in "seo_title" or "hashtags"; ignore every one that doesn't fit.`
-    : "";
-  return facts + searches;
+  return facts + searchesLine(c?.topics, c?.siblings);
 };
 
 // What the pictures are: a video is sent as frames, which Gemini alone takes for photos — «صورة

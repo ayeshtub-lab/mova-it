@@ -1,4 +1,5 @@
 import { sitemapParts } from "@/server/montage/parts";
+import { PHOTO_TEST } from "@/lib/photo-tests";
 import { sitemapReels } from "@/server/reel";
 import { buildVideoCards, videoTopics } from "@/server/videos";
 import { videoTopicPath } from "@/lib/video-topics";
@@ -39,22 +40,8 @@ const PHOTO_PAGES_IN_SITEMAP = false;
 // (1,110 pages indexed, was 280). Titles in the searcher's own words: they start with «صور/صورة» (his
 // catch 3/12: «ثمار تين طازجة في وعاء وردي» describes a picture, nobody searches it — the longest titles
 // were the most descriptive), 5–8 words, no other photo sharing the title; uploaded before the test
-// began, oldest first — a fixed set, so it can be measured (indexed count, long-tail clicks).
-const PHOTO_TEST_SIZE = 200;
-const PHOTO_TEST_BEFORE = new Date("2026-12-04T00:00:00+02:00");
-function photoTestIds(shots: { id: string; mediaType: string; note: string | null; aiTitle: string | null; uploadedAt: Date }[]) {
-  const words = (t: string) => t.trim().split(/\s+/).length;
-  const seen = new Map<string, number>();
-  for (const s of shots) if (s.aiTitle) seen.set(s.aiTitle.trim(), (seen.get(s.aiTitle.trim()) ?? 0) + 1);
-  return new Set(
-    shots
-      .filter((s) => s.mediaType === "PHOTO" && !s.note?.trim() && s.aiTitle && s.uploadedAt < PHOTO_TEST_BEFORE)
-      .filter((s) => /^صور(ة)?\s/.test(s.aiTitle!.trim()) && seen.get(s.aiTitle!.trim()) === 1 && words(s.aiTitle!) >= 5 && words(s.aiTitle!) <= 8)
-      .sort((a, b) => a.uploadedAt.getTime() - b.uploadedAt.getTime() || a.id.localeCompare(b.id))
-      .slice(0, PHOTO_TEST_SIZE)
-      .map((s) => s.id),
-  );
-}
+// began, oldest first — a fixed set, so it can be measured (indexed count, long-tail clicks): written
+// down 4/12 in src/lib/photo-tests.ts PHOTO_TEST, so retitled photos or new uploads never move it.
 // The English map of its own (2026-11-20, his OK): its 200 strongest pages, measured apart.
 const EN_SITEMAP_SIZE = 200;
 
@@ -87,7 +74,6 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     lang === "ar" ? buildVideoCards().then((cards) => videoTopics(cards)) : [],
   ]);
   const ordinals = shotOrdinals(shots);
-  const photoTest = photoTestIds(shots);
   // A moment lists its shots' pictures too (newest first; Google reads up to 1000 a page).
   const pictures = new Map<string, string[]>();
   for (const s of shots) {
@@ -160,7 +146,7 @@ export async function sitemapList(lang: "ar" | "en" = "ar"): Promise<MetadataRou
     // 20/11): not «one picture and a line» but words of its own — and out of the map, Google
     // knew none of 12–19/11's photo pages a week on (the moment's page re-read every few weeks).
     ...shots
-      .filter((s) => s.mediaType === "PHOTO" && (PHOTO_PAGES_IN_SITEMAP || !!s.note?.trim() || photoTest.has(s.id)))
+      .filter((s) => s.mediaType === "PHOTO" && (PHOTO_PAGES_IN_SITEMAP || !!s.note?.trim() || PHOTO_TEST.has(s.id)))
       .map((s) => ({ url: `${base}${shotPath(s)}`, lastModified: s.uploadedAt, changeFrequency: "monthly" as const, priority: 0.4, images: [`${base}/i/${s.id}.jpg`] })),
     // Who shot them: a member's page with their public shots (E-E-A-T).
     ...authors.map((a) => ({ url: `${base}/u/${a.id}`, lastModified: a.updatedAt, changeFrequency: "weekly" as const, priority: 0.5 })),

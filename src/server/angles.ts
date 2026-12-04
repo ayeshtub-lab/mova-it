@@ -13,7 +13,7 @@ import { blobExists, viewUrl } from "@/server/media";
 import { ffmpeg, probeDuration } from "@/server/ffmpeg";
 import { screenAngle, screeningEnabled, screenText, type ShotContext } from "@/server/screening";
 import { deleteFromStream } from "@/server/stream";
-import { searchesForGemini } from "@/server/search-console";
+import { searchTopicsForGemini } from "@/server/search-console";
 import { regionOf } from "@/server/english-place";
 import { hamming, isDhash, twinVerdict } from "@/lib/dhash";
 
@@ -457,7 +457,7 @@ export async function repairBlackCover(angleId: string) {
 // name, the place and the year it was taken. The place is the shot's own — or the moment's only
 // when its creator took the shot (2026-10-17: someone from Hebron adding to «قهوة الصباح» got
 // «…في أرطاس», the moment's place, in his shot's title; 29 such titles). No place known: none said.
-export async function shotContext(angle: { momentId: string; placeId: string | null; capturedAt: Date | null; contributorId?: string }): Promise<ShotContext> {
+export async function shotContext(angle: { id?: string; momentId: string; placeId: string | null; capturedAt: Date | null; contributorId?: string }): Promise<ShotContext> {
   const moment = await db.moment.findUnique({ where: { id: angle.momentId }, select: { title: true, named: true, placeId: true, placeName: true, creatorId: true } });
   const creators = !!moment && angle.contributorId === moment.creatorId;
   const placeId = angle.placeId ?? (creators ? moment.placeId : null);
@@ -470,7 +470,9 @@ export async function shotContext(angle: { momentId: string; placeId: string | n
     // (in English: «Bethlehem, Palestine» for Artas)
     placeEn: region?.en ?? null,
     year: angle.capturedAt?.getFullYear() ?? null,
-    searches: await searchesForGemini().catch(() => []),
+    topics: await searchTopicsForGemini().catch(() => []),
+    // (the moment's other titles, newest first: a new picture's title must differ — 4/12)
+    siblings: (await db.angle.findMany({ where: { momentId: angle.momentId, ...(angle.id ? { id: { not: angle.id } } : {}), aiTitle: { not: null } }, orderBy: { uploadedAt: "desc" }, take: 15, select: { aiTitle: true } }).catch(() => [])).map((a) => a.aiTitle!).filter((t) => t.trim()),
   };
 }
 
