@@ -6,7 +6,7 @@ import "./env";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
 import { createMoment } from "../src/server/moments";
-import { listNotifications, markNotificationsRead, notifyNewAngle } from "../src/server/notifications";
+import { listNotifications, markAllNotificationsRead, markNotificationsRead, notifyNewAngle, unreadNotifications } from "../src/server/notifications";
 import { setReaction } from "../src/server/reactions";
 
 const TAG = "[groupetest]";
@@ -58,6 +58,21 @@ async function main() {
       const rows = await db.notification.findMany({ where: { userId: owner.id, kind: "NEW_ANGLE" } });
       assert.equal(rows.length, 1);
       assert.equal(rows[0].count, 2);
+    });
+
+    // 4/12, his «بعد فتحها يروح العدد»: the bell counts every unread notice, but opening it marked
+    // only the 40 shown — members with hundreds of old ones kept «9+» for good.
+    await check("opening the bell clears all that came before, not only the 40 shown", async () => {
+      const old = new Date(Date.now() - 86400_000);
+      await db.notification.createMany({ data: Array.from({ length: 45 }, () => ({ userId: owner.id, actorId: fan.id, kind: "FOLLOW", createdAt: old })) });
+      assert.ok((await unreadNotifications(owner)) >= 45);
+      const opened = new Date();
+      await markAllNotificationsRead(owner, opened);
+      assert.equal(await unreadNotifications(owner), 0);
+      // one arriving after the page was opened stays new
+      await db.notification.create({ data: { userId: owner.id, actorId: fan.id, kind: "FOLLOW", createdAt: new Date(opened.getTime() + 1000) } });
+      await markAllNotificationsRead(owner, opened);
+      assert.equal(await unreadNotifications(owner), 1);
     });
   } finally {
     await db.notification.deleteMany({ where: { OR: [{ userId: { in: ids } }, { actorId: { in: ids } }] } });

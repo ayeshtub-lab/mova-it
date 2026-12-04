@@ -19,10 +19,8 @@ type Shot = { id: string; src: string | null; video: boolean; draft?: boolean; w
 type Mode = "closed" | "loading" | "chat" | "story" | "edit" | "after" | "pick" | "bye";
 
 const IDLE_MS = 3 * 60_000; // no answer for 3 minutes: the chat is closed (a draft if there's enough)
-// ✕ on the round button hides it on this device until tomorrow (a week until 3/12: his «ليش بتختفي
-// نهائي؟» — not now isn't never).
-const HIDE_DAYS = 1;
-const HIDDEN_KEY = "zawmo-ai-hidden-until";
+// The round button always stays (4/12): its ✕ only closes a chat head. (It hid the button for a week,
+// then a day — «zawmo-ai-hidden-until», no longer read.)
 const BUBBLE_KEY = "zawmo-ai-bubble"; // «أنا موجود…» once a day
 const MAX_TURNS = 6;
 
@@ -60,7 +58,6 @@ const T = {
   // After ✕ on a chat (3/12): where it went, and that it waits.
   later: "مش هلأ؟ ولا يهمك، أنا هون 💬 كبّس عليّ وقت ما بدك نحكي عن صورتك",
   open: "احكي مع زاومو AI عن صورك",
-  hide: "خبّي الزر",
   draftBadge: "📖 حكاية جاهزة",
 };
 
@@ -197,7 +194,6 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   const [waiting, setWaiting] = useState(false); // the story is on a shot still waiting for «نشر»
   const [notice, setNotice] = useState("");
   const [shots, setShots] = useState<Shot[]>([]);
-  const [hidden, setHidden] = useState(() => Number(read(HIDDEN_KEY) ?? 0) > Date.now());
   const [bubble, setBubble] = useState<"" | "hello" | "later">("");
   // The photo of a chat closed with ✕ (3/12): the round button brings that chat back.
   const later = useRef<string | null>(null);
@@ -251,7 +247,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   // Just uploaded: the welcome at once (with its ding), Gemini's first words under it when they come.
   // Nothing jumps up over the page: the chat head waits for a tap.
   const greet = useCallback(async (name: string, first: boolean) => {
-    if (live.current.open || Number(read(HIDDEN_KEY) ?? 0) > Date.now()) return;
+    if (live.current.open) return;
     reset();
     const hello = welcomeLine(name, first);
     setWelcome(hello);
@@ -310,7 +306,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
         if (!alive) return;
         setOn(!!d.on);
         const today = new Date().toDateString();
-        if (d.on && Number(read(HIDDEN_KEY) ?? 0) <= Date.now() && read(BUBBLE_KEY) !== today) {
+        if (d.on && read(BUBBLE_KEY) !== today) {
           write(BUBBLE_KEY, today);
           setBubble("hello");
         }
@@ -498,7 +494,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
 
   return (
     <>
-      {mode === "closed" && !hidden && (
+      {mode === "closed" && (
         // Above the upload sheet's «نشر» while it's open (3/12: it hid behind that sheet, so ✕ there
         // looked like the chat was gone for good).
         <div className={`fixed end-4 flex items-end gap-2 print:hidden ${aboveUpload ? "bottom-[calc(8rem+env(safe-area-inset-bottom))] z-50" : "bottom-24 z-40 sm:bottom-6"}`}>
@@ -533,18 +529,18 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
               <ZMark className="size-8" />
             </button>
             {head && <span className="absolute -top-1 -end-1 grid size-5 place-items-center rounded-full bg-red-500 text-[11px] font-bold text-white ring-2 ring-background">1</span>}
-            <button
-              type="button"
-              aria-label={head ? T.close : T.hide}
-              onClick={() => {
-                if (head) return dropHead();
-                write(HIDDEN_KEY, String(Date.now() + HIDE_DAYS * 86400_000));
-                setHidden(true);
-              }}
-              className="absolute -top-1 -start-1 grid size-5 place-items-center rounded-full bg-background text-[10px] text-muted ring-1 ring-line"
-            >
-              ✕
-            </button>
+            {/* ✕ closes the chat head only — the round button itself always stays (4/12, his «صلّح»: a ✕
+                meant for the head, tapped a moment after it went, hid the button for a whole day). */}
+            {head && (
+              <button
+                type="button"
+                aria-label={T.close}
+                onClick={dropHead}
+                className="absolute -top-1 -start-1 grid size-5 place-items-center rounded-full bg-background text-[10px] text-muted ring-1 ring-line"
+              >
+                ✕
+              </button>
+            )}
           </div>
         </div>
       )}

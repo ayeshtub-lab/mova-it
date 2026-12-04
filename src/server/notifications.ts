@@ -159,3 +159,10 @@ export async function markNotificationsRead(user: User, ids: string[]) {
   if (!ids.length) return;
   await db.notification.updateMany({ where: { userId: user.id, id: { in: ids }, readAt: null }, data: { readAt: new Date() } });
 }
+
+// Opening 🔔: everything that came before is read — not only the 40 the page shows (4/12, his «بعد
+// فتحها يروح العدد»: the bell counts every unread notice, so members with 100–486 old unread ones kept
+// «9+» for good after opening it). Ones arriving while the page loads stay new.
+export async function markAllNotificationsRead(user: User, upTo: Date) {
+  await db.notification.updateMany({ where: { userId: user.id, readAt: null, createdAt: { lte: upTo } }, data: { readAt: new Date() } });
+}

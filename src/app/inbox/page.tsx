@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { VerifiedBadge } from "@/app/VerifiedBadge";
 import { SiteHeader } from "@/app/SiteHeader";
 import { getDictionary, getLocale } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/session";
 import { relativeTime } from "@/lib/site";
-import { listNotifications, markNotificationsRead, type NotificationView } from "@/server/notifications";
+import { listNotifications, markAllNotificationsRead, type NotificationView } from "@/server/notifications";
 import { PushToggle } from "@/app/PushToggle";
 import { GiveBack } from "./GiveBack";
 import { unplacedCount } from "@/server/unplaced";
@@ -19,12 +18,13 @@ const fill = (template: string, values: Record<string, string>) => template.repl
 export default async function InboxPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/");
+  const opened = new Date();
   const [locale, activity, unplaced] = await Promise.all([getLocale(), listNotifications(user), unplacedCount(user.id)]);
   const dict = await getDictionary(locale);
   const t = dict.inbox;
-  // Shown highlighted this once, then read (the badge clears on the next page).
-  const unreadIds = activity.filter((n) => n.unread).map((n) => n.id);
-  after(() => markNotificationsRead(user, unreadIds));
+  // Shown highlighted this once, then read — all of them, before the header counts (4/12: the bell
+  // kept «9+» after opening, the older unread ones beyond these 40 were never marked).
+  await markAllNotificationsRead(user, opened);
 
   const line = (n: NotificationView & { others: number }) =>
     n.others > 0 ? fill({ LIKE: t.likedOthers, COMMENT: t.commentedOthers, NEW_ANGLE: t.addedOthers, JOINED: t.addedOthers }[n.kind as "LIKE"], { name: n.actorName, n: n.others.toLocaleString(locale), title: n.momentTitle ?? "" }) :
