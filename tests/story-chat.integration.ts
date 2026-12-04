@@ -6,7 +6,7 @@
 import "./env";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
-import { ChatError, CHATS_PER_DAY, chatState, closeChat, freshShots, MAX_TURNS, openChat, pickable, publishStory, reply, storyChatFor, type Talk } from "../src/server/story-chat";
+import { ChatError, CHATS_PER_DAY, chatState, closeChat, freshShots, greeting, MAX_TURNS, mayGreet, openChat, openPrompt, pickable, publishStory, reply, storyChatFor, type Talk } from "../src/server/story-chat";
 
 const TAG = "[storychattest]";
 const out: string[] = [];
@@ -176,6 +176,38 @@ async function main() {
       const friendsShots = await db.angle.findMany({ where: { momentId: friends.id } });
       assert.ok(friendsShots.every((s) => !ids.has(s.id)));
       await assert.rejects(() => openChat(me, friendsShots[0].id, deps), (e) => e instanceof ChatError && e.code === "not_found");
+    });
+
+    // 4/12 (his «ما عرفوا انها دردشة… نفس الاسئلة بتتكرر»): one chat a batch, none by itself after a
+    // silent «no» today, «أنا زاومو» only the first time ever, and Gemini told not to say it the same way.
+    await check("one chat a batch of uploads; none by itself again today after one closed without a word; the name and «first» for the welcome", async () => {
+      const u = await db.user.create({ data: { displayName: `Hala ${TAG}`, isGuest: false } });
+      try {
+        assert.deepEqual(await greeting(u), { name: "Hala", first: true });
+        assert.equal(await mayGreet(u.id), true);
+        const s1 = await db.angle.create({ data: { momentId: pub.id, contributorId: u.id, mediaType: "PHOTO", status: "READY", screening: "allowed", mediaPath: "x.jpg" } });
+        await db.storyChat.create({ data: { userId: u.id, angleId: s1.id, messages: [{ by: "ai", text: "ما أحلى هالغيوم!" }], turns: 2, status: "published" } });
+        assert.equal(await mayGreet(u.id), false, "within the same batch");
+        assert.equal(await mayGreet(u.id, new Date(Date.now() + 20 * 60_000)), true, "a later upload, after a real chat");
+        assert.equal((await greeting(u)).first, false);
+        const s2 = await db.angle.create({ data: { momentId: pub.id, contributorId: u.id, mediaType: "PHOTO", status: "READY", screening: "allowed", mediaPath: "x.jpg" } });
+        await db.storyChat.create({ data: { userId: u.id, angleId: s2.id, messages: [{ by: "ai", text: "شو هالسما!" }], turns: 0, status: "closed" } });
+        assert.equal(await mayGreet(u.id, new Date(Date.now() + 60 * 60_000)), false, "closed without a word: not again today");
+        assert.equal(await mayGreet(u.id, new Date(Date.now() + 13 * 3600_000)), true, "tomorrow again");
+      } finally {
+        await db.storyChat.deleteMany({ where: { userId: u.id } });
+        await db.angle.deleteMany({ where: { contributorId: u.id } });
+        await db.user.delete({ where: { id: u.id } });
+      }
+    });
+
+    await check("the first message: no greeting or «أنا زاومو» (the welcome said it), worn words and the member's earlier openers named to avoid", async () => {
+      const shot = { mediaType: "PHOTO", scene: "nature", aiTitle: null, seenText: null, moment: null, place: null } as unknown as Parameters<typeof openPrompt>[1];
+      const p = openPrompt(1, shot, ["شو الحكاية ورا هالقعدة الرايقة؟"]);
+      assert.match(p, /NO «أنا زاومو»/);
+      assert.match(p, /«الرايق»/);
+      assert.match(p, /«شو الحكاية ورا هالقعدة الرايقة؟»/);
+      assert.doesNotMatch(p, /«أنا زاومو AI 👋», ONE short compliment/);
     });
 
     await check(`${CHATS_PER_DAY} chats a day`, async () => {

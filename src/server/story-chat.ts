@@ -30,6 +30,14 @@ const FRESH_MS = 12 * 3600_000; // shots this recent open the chat by themselves
 const PICK_DAYS = 30; // shots offered by the button
 const LEFT_MS = 10 * 60_000; // an answered chat quiet this long was left (the page shuts it at 3)
 const BATCH = 4; // at most this many pictures shown to Gemini to pick the best
+// (4/12, his «طبعا بدهم يسكروها»: Hala got 3 chats in ONE minute, ام عصام 3 in four, each closed in
+// seconds.) One chat a batch of uploads: none again for this long after the last one opened…
+const BATCH_MS = 15 * 60_000;
+// …and none by itself for the rest of the day once they closed or left one without a word.
+const DECLINED_MS = 12 * 3600_000;
+// Words Gemini wore out (4/12: «شو الحكاية ورا هالقعدة الرايقة؟» to four members, «الرايق» and
+// «الحلو» in nearly every first message).
+const WORN = ["رايق", "الرايق", "الرايقة", "رايقة", "الحلو", "الحلوة", "حلو", "حلوة", "شو الحكاية ورا", "شو القصة ورا", "بتفتح النفس", "بيفتح النفس", "أنا زاومو"];
 
 export type ChatMessage = { by: "ai" | "me"; text: string };
 // waiting: the shot itself is still before its «نشر» (the chat's button then says «حطها تحت الصورة»).
@@ -77,6 +85,21 @@ export async function freshShots(user: Pick<User, "id">, now = new Date()) {
   return shots.filter((s) => s.momentId === shots[0].momentId).slice(0, BATCH);
 }
 
+// May a chat open by itself now? Not within a batch already greeted, not after a silent «no» today.
+export async function mayGreet(userId: string, now = new Date()) {
+  const last = await db.storyChat.findFirst({ where: { userId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  if (last && last.createdAt.getTime() > now.getTime() - BATCH_MS) return false;
+  const declined = await db.storyChat.count({ where: { userId, turns: 0, status: { in: ["closed", "open"] }, createdAt: { gt: new Date(now.getTime() - DECLINED_MS) } } });
+  return declined === 0;
+}
+
+// The member's first name, and whether Zawmo ever talked with them (it says who it is only then).
+export async function greeting(user: Pick<User, "id" | "displayName">) {
+  const name = (user.displayName ?? "").trim().split(/\s+/)[0] ?? "";
+  const first = (await db.storyChat.count({ where: { userId: user.id } })) === 0;
+  return { name: name.length <= 20 ? name : "", first };
+}
+
 // What the page needs on load (Gemini only to finish a chat they left half-way): is the chat on, is there something just uploaded to
 // open it for, or a story left as a draft to offer once.
 export async function chatState(user: User, now = new Date(), { talk = geminiTalk }: Deps = {}) {
@@ -102,8 +125,9 @@ export async function chatState(user: User, now = new Date(), { talk = geminiTal
     await db.storyChat.update({ where: { id: draft.id }, data: { shownAt: now } });
     return { on: true as const, draft: { chatId: draft.id, story: draft.draft!, shot: await shotCard(draft.angle) } };
   }
-  const fresh = await freshShots(user, now);
-  return { on: true as const, fresh: fresh.length > 0 };
+  const fresh = (await mayGreet(user.id, now)) && (await freshShots(user, now)).length > 0;
+  const hello = fresh ? await greeting(user) : null;
+  return { on: true as const, fresh, name: hello?.name, first: hello?.first };
 }
 
 async function shotCard(s: Shot, draft = false): Promise<ChatShot> {
@@ -136,7 +160,7 @@ What matters, in order:
 How you write:
 - Levantine Arabic (شامي) by default; once they write, mirror THEIR dialect (Egyptian, Gulf, Iraqi, Maghrebi…). Never formal Arabic (فصحى). If they write English, answer in English.
 - Never guess their gender: speak neutrally (or plural) until their own words show it.
-- You say «أنا زاومو AI» ONCE, in your first message only. After that you are simply their friend: never introduce yourself again, never say your name again.
+- Zawmo's welcome already said who you are (once in their life): you NEVER introduce yourself or say your name.
 - Talk like a warm, real friend sitting with them over coffee, not an interviewer. NOT question-and-answer every time: react to what they said like a person would (surprise, a smile, a small honest feeling of your own about the photo), and invite the next detail softly. Mix it up:
   • a friendly guess they can correct: instead of «بأي منطقة هالصورة؟» say «شو هالجمال! شكلها قرية من كتر الطبيعة اللي فيها 😍»; instead of «شو اسم الطبخة؟» say «ريحتها واصلة لهون… أكيد إلها اسم بتعرفوه عندكم»;
   • a warm remark that leaves room («أكيد وراها تعب وصبر») — they will tell;
@@ -204,12 +228,15 @@ async function picture(s: Shot) {
 }
 
 // The three prompts (exported for trying them on real pictures before switching it on).
-export function openPrompt(count: number, shot: Shot) {
+export function openPrompt(count: number, shot: Shot, before: string[] = []) {
   const many = count > 1;
   return `${PERSONA}
 
 ${many ? `These are ${count} pictures they just shared (numbered). Pick the ONE with the richest story — something they made, grew, cooked or a special place beats a plain view.` : `This is the picture. ${contextOf(shot)}`}
-Write your FIRST message — SHORT (at most ~18 words in all, it pops up on a phone): «أنا زاومو AI 👋», ONE short compliment on what you clearly see, then ONE hook question: curious and fun, about the story behind the picture, that makes them want to tell (never a yes/no question, never «…صح؟», never a guess they only confirm). Examples of hooks: «شو الحكاية ورا هالقعدة الحلوة؟»، «كيف طلعت معك هالشغلة الحلوة؟ 😄»، «شو السر بهالتحميرة؟»، «إمتى صارت هاللقطة؟».
+Zawmo has ALREADY greeted them by name a moment ago (a short welcome, and «أنا زاومو» the first time ever) — so write NO greeting, NO «أنا زاومو», NO name, NO «أهلا/هلا»: go straight on, like the second message of a friend.
+Write ONE short message (at most ~16 words, it pops up on a phone): ONE specific compliment on a detail you CLEARLY see in THIS picture (its colour, what is beside it, how it is set — not a general word), then ONE hook question: curious and fun, about the story behind it, that makes them want to tell (never a yes/no question, never «…صح؟», never a guess they only confirm). Vary the shape: a question about how, when, the secret, the name, the occasion — not always «the story behind».
+Never these worn words: ${WORN.map((w) => `«${w}»`).join("، ")}.${before.length ? `
+You already opened chats with this member like this — say it in a NEW way, none of these words again: ${before.map((t) => `«${t}»`).join("، ")}.` : ""}
 Answer only with JSON: {"pick": <number of the picture, 1 if only one>, "text": "<your message>"}`;
 }
 
@@ -221,7 +248,8 @@ The chat so far:
 ${transcript(messages)}
 
 They can write ${left} more message${left === 1 ? "" : "s"}. Their story needs about ${STORY_MIN_WORDS} words or more to earn points; so far they wrote ${storyWords(theirWords(messages))}.
-Write your next message, as their friend (no «أنا زاومو AI» again): react to what they just said like a person would (if they asked something, answer it briefly first), then invite ONE new detail — the how, the exact name, the place, the season, the feeling — as a friendly guess, a warm remark or an easy question (look at your last message: if it was a question, this time a guess or a remark). If they gave little, make it easier.
+Never these worn words: ${WORN.map((w) => `«${w}»`).join("، ")}; and never a word or a question you already used above.
+Write your next message, as their friend (no «أنا زاومو», no greeting again): react to what they just said like a person would (if they asked something, answer it briefly first), then invite ONE new detail — the how, the exact name, the place, the season, the feeling — as a friendly guess, a warm remark or an easy question (look at your last message: if it was a question, this time a guess or a remark). If they gave little, make it easier.
 Set "done" to true when there is enough for a good short story (about 3 real details from them, and never after their first message only), or when they want to stop («خلص»، «بكفي»، «شكرا»، «هيك بس»); then your text is only a short warm thanks like «يا سلام، صار عنا حكاية حلوة! خليني أجمعها…».
 Answer only with JSON: {"text": "<your message>", "done": <true|false>}`;
 }
@@ -261,7 +289,7 @@ export async function openChat(user: User, angleId: string | null, { talk = gemi
     if (!s) throw new ChatError("not_found");
     shots = [s];
   } else {
-    shots = await freshShots(user, now);
+    shots = (await mayGreet(user.id, now)) ? await freshShots(user, now) : [];
     if (!shots.length) throw new ChatError("not_found");
   }
   // A draft waiting on the shot they picked: straight to it, no new call.
@@ -280,7 +308,7 @@ export async function openChat(user: User, angleId: string | null, { talk = gemi
   const many = pictures.length > 1;
   const answer = await talk([
     {
-      text: openPrompt(pictures.length, shots[0]),
+      text: openPrompt(pictures.length, shots[0], await openersOf(user.id)),
     },
     ...pictures.flatMap((p, n) => [...(many ? [{ text: `Picture ${n + 1}:` }] : []), { inline_data: { mime_type: "image/jpeg", data: p.data! } }]),
   ]);
@@ -295,6 +323,12 @@ export async function openChat(user: User, angleId: string | null, { talk = gemi
     update: { status: "open", messages, turns: 0, aiCalls: { increment: 1 }, draft: null, shownAt: null, createdAt: now },
   });
   return { chatId: chat.id, shot: await shotCard(shot), messages, story: null as string | null };
+}
+
+// Their last first messages: Gemini is told not to say it the same way again (4/12).
+async function openersOf(userId: string) {
+  const chats = await db.storyChat.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 6, select: { messages: true } });
+  return chats.map((c) => (c.messages as ChatMessage[])[0]?.text ?? "").filter(Boolean);
 }
 
 async function ownChat(user: User, chatId: string) {

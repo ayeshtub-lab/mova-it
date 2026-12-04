@@ -77,30 +77,80 @@ const write = (key: string, value: string) => {
   } catch {}
 };
 
-// A soft «ding» when the chat pops up by itself after an upload (his 2/12: like a message arriving).
-// Made with the browser's own sound (no file to load), quiet, and it never throws.
+// A message «ding» when Zawmo writes by itself (his 2/12: like a message arriving). Phones play a
+// page's sound only from a context the member's own tap started (4/12: the ding came after a server
+// answer, so phones kept it silent) — so one context is woken on their taps (the upload's «نشر», the
+// file picker…) and the ding plays on it later. Made with the browser's own sound, no file.
+let audioCtx: AudioContext | null = null;
+function audio() {
+  try {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+const wakeAudio = () => {
+  const ctx = audio();
+  if (ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
+};
 function ding() {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const now = ctx.currentTime;
-    [880, 1320].forEach((hz, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const at = now + i * 0.12;
-      osc.type = "sine";
-      osc.frequency.value = hz;
-      gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.12, at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(at);
-      osc.stop(at + 0.4);
-    });
-    setTimeout(() => void ctx.close().catch(() => {}), 1000);
-    navigator.vibrate?.(30);
+    const ctx = audio();
+    if (ctx) {
+      if (ctx.state !== "running") void ctx.resume().catch(() => {});
+      const now = ctx.currentTime + 0.02;
+      [988, 1319].forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const at = now + i * 0.13;
+        osc.type = "sine";
+        osc.frequency.value = hz;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.3, at + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.4);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + 0.45);
+      });
+    }
+    navigator.vibrate?.([40, 60, 40]);
   } catch {}
+}
+
+// His idea 4/12: the moment a photo is up, Zawmo greets them by name — «هلا ام عصام! خليني أشوف شو
+// عنا اليوم من إبداعاتك» — while Gemini looks at the picture (5–15 s), then its own words follow.
+// The same meaning, other words each time (never the last one again on this device); «أنا زاومو»
+// only the first time ever. Ready-made: instant, no cost. Never a verb that guesses their gender.
+const HELLO = ["هلا {n}!", "يا هلا بـ{n}!", "أهلين {n}!", "هلا والله بـ{n}!", "يا مرحبا {n}!", "أهلا أهلا {n}!", "نوّرت يا {n}!"];
+const LOOK = [
+  "خليني أشوف شو عنا اليوم من إبداعاتك 👀",
+  "لحظة أتفرّج على الصورة الجديدة…",
+  "وصلت الصورة، خليني أشوفها على مهلي ☺️",
+  "شو جايبلنا اليوم؟ لحظة أشوف 👀",
+  "ثواني وبحكيلك شو شايف بالصورة 😍",
+  "خليني أتأمل هالصورة شوي 👀",
+  "عم بتفرّج على الصورة هلأ… 🌸",
+  "فرحتني الصورة الجديدة! ثانية أشوفها منيح",
+  "يا ترى شو مخبّية هالصورة؟ خليني أشوف 👀",
+];
+const WELCOME_KEY = "zawmo-ai-welcome";
+function welcomeLine(name: string, first: boolean) {
+  const last = read(WELCOME_KEY);
+  let h = 0;
+  let l = 0;
+  for (let i = 0; i < 6; i++) {
+    h = Math.floor(Math.random() * HELLO.length);
+    l = Math.floor(Math.random() * LOOK.length);
+    if (`${h}-${l}` !== last && !last?.endsWith(`-${l}`)) break;
+  }
+  write(WELCOME_KEY, `${h}-${l}`);
+  const hello = name ? HELLO[h].replace("{n}", name) : "هلا والله!";
+  return `${hello} ${first ? "أنا زاومو 👋 " : ""}${LOOK[l]}`;
 }
 
 function Avatar({ small = false }: { small?: boolean }) {
@@ -152,6 +202,12 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
   // The photo of a chat closed with ✕ (3/12): the round button brings that chat back.
   const later = useRef<string | null>(null);
   const [aboveUpload, setAboveUpload] = useState(false);
+  // Zawmo's welcome by name (shown first in the chat), and the chat head while it waits to be opened:
+  // like a message arriving on Messenger — the circle, a red dot, the first words (his 4/12).
+  const [welcome, setWelcome] = useState("");
+  const [head, setHead] = useState<null | { preview: string; typing: boolean }>(null);
+  const headOpened = useRef(false);
+  const headDropped = useRef(false);
   const triedFresh = useRef(false);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const live = useRef({ chatId: "", open: false });
@@ -170,6 +226,7 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
     setText("");
     setNotice("");
     setDraftOffer(false);
+    setWelcome("");
   };
 
   const begin = useCallback(async (angleId: string | null, auto = false) => {
@@ -191,13 +248,65 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
     } else setMode("chat");
   }, []);
 
+  // Just uploaded: the welcome at once (with its ding), Gemini's first words under it when they come.
+  // Nothing jumps up over the page: the chat head waits for a tap.
+  const greet = useCallback(async (name: string, first: boolean) => {
+    if (live.current.open || Number(read(HIDDEN_KEY) ?? 0) > Date.now()) return;
+    reset();
+    const hello = welcomeLine(name, first);
+    setWelcome(hello);
+    headOpened.current = false;
+    headDropped.current = false;
+    setHead({ preview: hello, typing: true });
+    ding();
+    const r = await post<{ chatId: string; shot: Shot; messages: Message[]; story: string | null }>({ action: "open", angleId: null });
+    if (!r.ok) {
+      setHead(null);
+      if (headOpened.current) {
+        setNotice(r.error === "daily_limit" ? T.daily : T.failed);
+        setMode("bye");
+      }
+      return;
+    }
+    // ✕ on the head before the words came: closed at once, nothing more.
+    if (headDropped.current) {
+      void post({ action: "close", chatId: r.data.chatId });
+      return;
+    }
+    setChatId(r.data.chatId);
+    setShot(r.data.shot);
+    setMessages(r.data.messages);
+    if (headOpened.current) setMode("chat");
+    else {
+      setHead({ preview: r.data.messages[0]?.text ?? hello, typing: false });
+      ding();
+    }
+  }, []);
+
+  function openHead() {
+    headOpened.current = true;
+    const typing = head?.typing;
+    setHead(null);
+    setBubble("");
+    setMode(typing ? "loading" : "chat");
+  }
+
+  function dropHead() {
+    headDropped.current = !!head?.typing;
+    if (!head?.typing && chatId) void post({ action: "close", chatId });
+    if (shot) later.current = shot.id;
+    setHead(null);
+    reset();
+    setBubble("later");
+  }
+
   // On load and on opening a moment: is it on, a draft to offer, something just uploaded.
   useEffect(() => {
     let alive = true;
     fetch("/api/story-chat")
       .then((r) => (r.ok ? r.json() : { on: false }))
       .catch(() => ({ on: false }))
-      .then((d: { on: boolean; fresh?: boolean; draft?: { chatId: string; story: string; shot: Shot } }) => {
+      .then((d: { on: boolean; fresh?: boolean; name?: string; first?: boolean; draft?: { chatId: string; story: string; shot: Shot } }) => {
         if (!alive) return;
         setOn(!!d.on);
         const today = new Date().toDateString();
@@ -215,13 +324,13 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
           setMode("story");
         } else if (d.fresh && !triedFresh.current) {
           triedFresh.current = true;
-          void begin(null, true);
+          void greet(d.name ?? "", !!d.first);
         }
       });
     return () => {
       alive = false;
     };
-  }, [pathname, begin]);
+  }, [pathname, greet]);
 
   // Right after «نشر» (AngleUploader sends «zawmo:published») the page doesn't change, so look again a
   // few times while the shots finish (his 2/12: he uploaded and nothing opened).
@@ -232,18 +341,19 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       fetch("/api/story-chat")
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
-        .then((d: { on?: boolean; fresh?: boolean } | null) => {
+        .then((d: { on?: boolean; fresh?: boolean; name?: string; first?: boolean } | null) => {
           if (!d?.on || !d.fresh || live.current.open || triedFresh.current) return;
           triedFresh.current = true;
           timers.forEach(clearTimeout);
-          void begin(null, true);
+          void greet(d.name ?? "", !!d.first);
         });
     };
     const published = () => {
       triedFresh.current = false;
       timers.forEach(clearTimeout);
       timers.length = 0;
-      for (const ms of [4000, 10000, 20000, 35000]) timers.push(setTimeout(look, ms));
+      // (the first look at once: the welcome is meant to come while the photo goes up)
+      for (const ms of [800, 4000, 10000, 20000, 35000]) timers.push(setTimeout(look, ms));
     };
     // «zawmo:uploaded»: a photo is up and checked, still before «نشر» (his 2/12: the chat comes then).
     // Each new one restarts the wait, so photos sent together are seen together.
@@ -254,7 +364,17 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
       removeEventListener("zawmo:uploaded", published);
       timers.forEach(clearTimeout);
     };
-  }, [begin]);
+  }, [greet]);
+
+  // Every tap wakes the sound for later (phones play it only so).
+  useEffect(() => {
+    addEventListener("pointerdown", wakeAudio, { passive: true });
+    addEventListener("keydown", wakeAudio);
+    return () => {
+      removeEventListener("pointerdown", wakeAudio);
+      removeEventListener("keydown", wakeAudio);
+    };
+  }, []);
 
   // While the upload sheet is open (AngleUploader) the chat sits above its «نشر» button instead of
   // on it (3/12: 15 of 25 members' chats were closed seconds after opening — it covered «نشر»).
@@ -382,11 +502,27 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
         // Above the upload sheet's «نشر» while it's open (3/12: it hid behind that sheet, so ✕ there
         // looked like the chat was gone for good).
         <div className={`fixed end-4 flex items-end gap-2 print:hidden ${aboveUpload ? "bottom-[calc(8rem+env(safe-area-inset-bottom))] z-50" : "bottom-24 z-40 sm:bottom-6"}`}>
-          {bubble && <span className="max-w-56 rounded-2xl bg-surface px-3 py-2 text-xs font-bold shadow-lg">{bubble === "later" ? T.later : T.bubble}</span>}
+          {head ? (
+            // The chat head (his 4/12 «مثل الدردشة في فيسبوك»): who wrote, the first words, tap to open.
+            <button type="button" onClick={openHead} className="animate-[story-chat-in_250ms_ease-out] flex max-w-64 flex-col items-start rounded-2xl rounded-ee-sm bg-surface px-3 py-2 text-start shadow-lg ring-1 ring-line">
+              <span className="text-xs font-extrabold">{T.name} 💬</span>
+              <span className="line-clamp-2 text-sm leading-snug">{head.preview}</span>
+              {head.typing && (
+                <span className="mt-1 flex gap-1" aria-label={T.thinking}>
+                  {[0, 150, 300].map((d) => (
+                    <span key={d} className="size-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />
+                  ))}
+                </span>
+              )}
+            </button>
+          ) : (
+            bubble && <span className="max-w-56 rounded-2xl bg-surface px-3 py-2 text-xs font-bold shadow-lg">{bubble === "later" ? T.later : T.bubble}</span>
+          )}
           <div className="relative">
             <button
               type="button"
               onClick={() => {
+                if (head) return openHead();
                 const angleId = later.current;
                 later.current = null;
                 setBubble("");
@@ -396,10 +532,12 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
               aria-label={T.open} className="grid size-14 place-items-center rounded-full bg-surface shadow-lg ring-1 ring-line">
               <ZMark className="size-8" />
             </button>
+            {head && <span className="absolute -top-1 -end-1 grid size-5 place-items-center rounded-full bg-red-500 text-[11px] font-bold text-white ring-2 ring-background">1</span>}
             <button
               type="button"
-              aria-label={T.hide}
+              aria-label={head ? T.close : T.hide}
               onClick={() => {
+                if (head) return dropHead();
                 write(HIDDEN_KEY, String(Date.now() + HIDE_DAYS * 86400_000));
                 setHidden(true);
               }}
@@ -429,6 +567,12 @@ export function StoryChat({ voice }: { voice?: StoryVoiceLabels }) {
             {shot?.src && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={shot.src} alt="" className="mx-auto max-h-32 rounded-2xl object-cover" />
+            )}
+            {welcome && (
+              <div className="flex items-end gap-2">
+                <Avatar small />
+                <p className="max-w-[85%] rounded-2xl rounded-es-sm bg-surface px-3 py-2 leading-relaxed">{welcome}</p>
+              </div>
             )}
             {messages.map((m, i) =>
               m.by === "ai" ? (
