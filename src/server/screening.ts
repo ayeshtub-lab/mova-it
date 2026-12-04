@@ -165,10 +165,18 @@ const uploaderLine = (c?: ShotContext) => (c?.uploader ? `
 
 The uploader's name on Zawmo: «${c.uploader.replace(/[«»"]/g, "")}».` : "");
 
-// The whole look (a second look, a moment made public, the words written after an upload)…
+// The whole look (a second look, a moment made public, a check that failed tried again)…
 const DESCRIBE = SEO + CAPTIONS + REPOST;
 // …and the quick one a person waits for after an upload.
 const QUICK = CAPTIONS + REPOST;
+// The words alone, written right after the quick check (describeShot) or later (describePending)
+// — 4/12, his «خفّض الفاتورة بدون ما يأثر»: that call used to send the whole safety check, the
+// lines to write on the shot and «whose is it» again, and to pay for answers nobody kept (only the
+// titles and descriptions are saved; the check had already been made). Now it asks for the words.
+const WORDS_INTRO = `You write the words for search engines for one photo or short video on Zawmo, a social app where friends and family share real moments of everyday life (food, nature, gatherings, crafts, farming). Many users are in Arab and Muslim-majority countries.`;
+const WORDS_ANSWER = `
+
+Answer only with JSON: {"seo_title":"<the title>","description":"<the sentences>","hashtags":["<tag>","<tag>"],"seo_title_en":"<English title>","description_en":"<English sentences>"}`;
 
 // Lines to write on the shot, offered in «✍️»: tidied, 2–40 characters, three at most.
 export function captionIdeasOf(raw: unknown) {
@@ -271,17 +279,29 @@ const mediaLine = (video?: boolean) =>
 // Gemini thinking little («low»; the model's own default is «medium»: a safety call doesn't need
 // more, Google's guide 2026). Should Gemini ever refuse that setting, asked again without it.
 // `audio`: a video's own sound (mp3, base64), judged for recorded music (MUSIC).
-export async function askGemini(imagesBase64: string[], context?: ShotContext, video?: boolean, quick = false, audio?: string | null): Promise<Verdict> {
+// `mode`: true = the quick check, false = the whole look, "words" = the words alone (WORDS_INTRO).
+// `trial` (4/12, src/server/words-trial.ts): the words asked as now («base») or with Gemini thinking
+// little and the pictures at medium detail («lean») — each counted apart, to compare before choosing.
+export type AskMode = boolean | "words";
+export async function askGemini(imagesBase64: string[], context?: ShotContext, video?: boolean, mode: AskMode = false, audio?: string | null, trial?: "base" | "lean"): Promise<Verdict> {
+  const lean = trial === "lean";
+  const quick = mode === true;
+  const words = mode === "words";
+  const prompt = words
+    ? WORDS_INTRO + SEO.replace("Now write for search engines", "Write for search engines") + contextLine(context) + mediaLine(video) + WORDS_ANSWER
+    : PROMPT + (quick ? QUICK : DESCRIBE) + (audio ? MUSIC : "") + (quick ? "" : contextLine(context)) + uploaderLine(context) + mediaLine(video);
+  // (Counted apart in «💰 التكاليف»: the check a person waits for, the whole look, the words.)
+  const purpose = trial ? `describe-trial-${trial}` : words ? "describe" : quick ? "screening" : "screening-full";
   const ask = (thinkLittle: boolean) =>
     callGemini({
-      purpose: "screening",
+      purpose,
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: PROMPT + (quick ? QUICK : DESCRIBE) + (audio ? MUSIC : "") + (quick ? "" : contextLine(context)) + uploaderLine(context) + mediaLine(video) }, ...imagesBase64.map((data) => ({ inline_data: { mime_type: "image/jpeg", data } })), ...(audio ? [{ inline_data: { mime_type: "audio/mp3", data: audio } }] : [])] }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json", ...(thinkLittle ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
+        contents: [{ role: "user", parts: [{ text: prompt }, ...imagesBase64.map((data) => ({ inline_data: { mime_type: "image/jpeg", data } })), ...(audio && !words ? [{ inline_data: { mime_type: "audio/mp3", data: audio } }] : [])] }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json", ...(thinkLittle ? { thinkingConfig: { thinkingLevel: "low" } } : {}), ...(lean ? { mediaResolution: "MEDIA_RESOLUTION_MEDIUM" } : {}) },
       }),
     });
-  let res = await ask(quick);
-  if (quick && res.status === 400) {
+  let res = await ask(quick || lean);
+  if ((quick || lean) && res.status === 400) {
     reportGemini("screening", `thinkingLevel refused (model ${MODEL}): asked without it`);
     res = await ask(false);
   }
@@ -306,10 +326,11 @@ export async function askGemini(imagesBase64: string[], context?: ShotContext, v
   const text = candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   try {
     const parsed = JSON.parse(text) as { verdict?: string; category?: string; reason?: string; scene?: string; text?: string; landmark?: string; title?: string; seo_title?: unknown; description?: unknown; hashtags?: unknown; captions?: unknown; repost?: unknown; seo_title_en?: unknown; description_en?: unknown; music?: unknown };
-    if (parsed.verdict === "block") {
+    if (parsed.verdict === "block" && !words) {
       return { result: "blocked", category: String(parsed.category ?? "other").slice(0, 40), reason: String(parsed.reason ?? "").slice(0, 300) };
     }
-    if (parsed.verdict === "allow") {
+    // (The words alone come without a verdict: the check was made before.)
+    if (parsed.verdict === "allow" || (words && typeof parsed.seo_title === "string")) {
       // What the "lens" read (signs, venue, landmark): matched between shots by «صوّر معك».
       const seen = [parsed.text, parsed.landmark].filter((x) => typeof x === "string" && x.trim()).join(" · ").slice(0, 160);
       // A name to offer when the moment was started without one (the creator may change it).
@@ -320,7 +341,7 @@ export async function askGemini(imagesBase64: string[], context?: ShotContext, v
       const textEn = englishLine(parsed.description_en, 300);
       const captions = captionIdeasOf(parsed.captions);
       const repost = typeof parsed.repost === "string" ? parsed.repost.trim().slice(0, 160) : "";
-      const music = audio ? musicReason(parsed.music) : "";
+      const music = audio && !words ? musicReason(parsed.music) : "";
       return { result: "allowed", ...(music ? { music } : {}), ...(isScene(parsed.scene) ? { scene: parsed.scene } : {}), ...(seen ? { seen } : {}), ...(title ? { title } : {}), ...(seoTitle ? { seoTitle } : {}), ...(described ? { text: described } : {}), ...(seoTitleEn ? { seoTitleEn } : {}), ...(textEn ? { textEn } : {}), ...(captions.length ? { captions } : {}), ...(repost ? { repost } : {}) };
     }
   } catch {}
@@ -332,7 +353,7 @@ export async function screenAngle(angle: {
   mediaPath: string | null;
   thumbPath: string | null;
   durationSec: number | null;
-}, context?: ShotContext, quick = false): Promise<Verdict> {
+}, context?: ShotContext, mode: AskMode = false, trial?: "base" | "lean"): Promise<Verdict> {
   const started = Date.now();
   try {
     const images: string[] = [];
@@ -346,7 +367,8 @@ export async function screenAngle(angle: {
       const [poster, frames, sound] = await Promise.all([
         posterUrl ? jpegBase64(posterUrl) : null,
         videoUrl ? videoFrames(videoUrl, angle.durationSec).catch(() => []) : [],
-        videoUrl ? videoAudio(videoUrl) : null,
+        // (the sound is judged by the check, never needed for the words)
+        videoUrl && mode !== "words" ? videoAudio(videoUrl) : null,
       ]);
       if (poster) images.push(poster);
       images.push(...frames);
@@ -355,8 +377,8 @@ export async function screenAngle(angle: {
     }
     // Where the check's time goes (2026-10-29): the pictures, then Gemini.
     const pictured = Date.now();
-    const verdict = await askGemini(images, context, angle.mediaType !== "PHOTO", quick, audio);
-    console.log("screen timing", JSON.stringify({ kind: angle.mediaType, quick, picturesMs: pictured - started, geminiMs: Date.now() - pictured, result: verdict.result }));
+    const verdict = await askGemini(images, context, angle.mediaType !== "PHOTO", mode, audio, trial);
+    console.log("screen timing", JSON.stringify({ kind: angle.mediaType, mode, picturesMs: pictured - started, geminiMs: Date.now() - pictured, result: verdict.result }));
     return verdict;
   } catch (error) {
     return { result: "error", reason: String((error as Error)?.message ?? error).slice(0, 300) };

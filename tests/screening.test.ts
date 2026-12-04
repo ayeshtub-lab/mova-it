@@ -38,6 +38,27 @@ async function main() {
     assert.ok(!fullText.includes("thinkingLevel"), "the whole look thinks as before");
   });
 
+  // The words alone (4/12, «خفّض الفاتورة»): no safety check, no lines to write, no «whose is it»,
+  // no sound — only the words for search engines, read without a verdict; counted as «describe».
+  await check("the words alone ask only for the words and are read without a verdict", async () => {
+    reply(200, answer('{"seo_title":"صور فنجان قهوة حقيقي مع شوكولاتة","description":"صورة حقيقية لفنجان قهوة عربية أبيض بجانب قطع شوكولاتة على طاولة خشبية في البيت صباحا","hashtags":["قهوة"],"seo_title_en":"Real Coffee Cup Photo","description_en":"A real photo of a white cup of Arabic coffee beside chocolate pieces on a wooden table at home in the morning."}'));
+    const v = await askGemini(["aGk="], undefined, false, "words");
+    assert.equal(v.result, "allowed");
+    assert.equal(v.result === "allowed" && v.seoTitle, "صور فنجان قهوة حقيقي مع شوكولاتة");
+    assert.ok(v.result === "allowed" && v.text?.endsWith("#قهوة"));
+    const text = JSON.stringify(lastRequest?.body);
+    assert.ok(text.includes("seo_title") && text.includes("description_en"), "the words are asked");
+    assert.ok(!text.includes("content safety check") && !text.includes("captions") && !text.includes("repost") && !text.includes("THE SOUND"), "nothing else");
+    assert.ok(!text.includes("thinkingLevel") && !text.includes("mediaResolution"), "thinking and detail as before");
+    // the trial's «lean» way: thinking little, medium detail
+    await askGemini(["aGk="], undefined, false, "words", null, "lean");
+    const lean = JSON.stringify(lastRequest?.body);
+    assert.ok(lean.includes('"thinkingLevel":"low"') && lean.includes("MEDIA_RESOLUTION_MEDIUM"));
+    // an answer with no title is not words
+    reply(200, answer('{"description":"x"}'));
+    assert.equal((await askGemini(["aGk="], undefined, false, "words")).result, "error");
+  });
+
   await check("a quick check whose thinking setting is refused is asked again without it", async () => {
     let calls = 0;
     globalThis.fetch = (async (url: string, init: RequestInit) => {

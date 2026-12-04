@@ -123,7 +123,8 @@ const TOPICS: [string, RegExp][] = [
   ["صوف وشغل يدوي", /صوف|كروشيه|تطريز/],
   ["نار وحطب", /حطب|طابون|موقد/],
 ];
-export const searchTopicsForGemini = cache(async (perTopic = 6) => {
+// (4 a topic, the most made first — 6 until 4/12: «خفّض الفاتورة», the list goes with every picture.)
+export const searchTopicsForGemini = cache(async (perTopic = 4) => {
   const rows = await db.searchTerm.groupBy({ by: ["query"], _sum: { impressions: true, clicks: true } });
   const ranked = rows
     .map((r) => ({ q: r.query.replace(/\s+/g, " ").trim(), score: (r._sum.impressions ?? 0) + (r._sum.clicks ?? 0) * 10 }))

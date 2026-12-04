@@ -7,6 +7,7 @@ import { stampWeather } from "@/server/weather";
 import { translatePending } from "@/server/translate";
 import { retitlePending } from "@/server/retitle";
 import { retitleSearchRound } from "@/server/retitle-search";
+import { wordsTrial } from "@/server/words-trial";
 
 // Until the English has been read and found good: show, don't keep. (Read 2026-10-21 — faithful to the
 // Arabic, the place as the city, natural search words: kept from then on.)
@@ -61,6 +62,8 @@ export async function GET(request: Request) {
   // 200 old titles that Google never showed, rewritten as searches (his OK 4/12 — src/server/retitle-search.ts):
   // one call of 25 a run, until done.
   const searchTitled = await retitleSearchRound().catch((error) => (console.error("retitle-search failed", error), 0));
+  // The words of 20 photos asked two ways, once, log only (4/12 — src/server/words-trial.ts).
+  const trialled = await wordsTrial().catch((error) => (console.error("words-trial failed", error), 0));
   let translated = 0;
   for (let batch = 0; !titlesLeft && batch < 2; batch++) {
     const preview = TRANSLATE_PREVIEW ? { write: (line: string) => console.log("translate preview", line) } : undefined;
@@ -73,6 +76,6 @@ export async function GET(request: Request) {
   // A new copy is started only within the first 90 s of the run, so it ends within the 300 s.
   const made = await brandPending(3, started + 90_000);
   const photos = await markPending(2);
-  console.log("branded ahead", { made, photos, weather, rechecked, described, retitled, searchTitled, translated });
-  return NextResponse.json({ made, photos, weather, rechecked, described, retitled, searchTitled, translated });
+  console.log("branded ahead", { made, photos, weather, rechecked, described, retitled, searchTitled, trialled, translated });
+  return NextResponse.json({ made, photos, weather, rechecked, described, retitled, searchTitled, trialled, translated });
 }

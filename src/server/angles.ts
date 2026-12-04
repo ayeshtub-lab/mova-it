@@ -551,7 +551,8 @@ export async function describePending(take = 8) {
 
 // One shot's words for search engines; false when Gemini failed (tried again later).
 async function describeOne(shot: { id: string; momentId: string; placeId: string | null; capturedAt: Date | null; mediaType: string; mediaPath: string | null; thumbPath: string | null; durationSec: number | null }) {
-  const verdict = await screenAngle(shot, await shotContext(shot).catch(() => undefined));
+  // (The words alone: the check itself was made at upload — 4/12, «خفّض الفاتورة».)
+  const verdict = await screenAngle(shot, await shotContext(shot).catch(() => undefined), "words");
   if (verdict.result === "error") {
     console.error("describe failed", shot.id, verdict.reason);
     return false;
