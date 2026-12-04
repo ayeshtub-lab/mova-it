@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: PageProps<"/tag/[tag]">): Pro
   // A collection page (the 10 of src/lib/tag-hub.ts, 2026-11-20): its real count and «كأنها لك»
   // in the title, as on the sunset and place pages — seen 2.5K times in two weeks, clicked 6.
   const shots = hub && hub.shots >= 3 ? plural(locale, dict.plurals.eventShots, hub.shots) : null;
-  // (2026-11-25) Phase 2's number-first half (src/lib/tag-hub.ts NUMBER_FIRST).
+  // The number first (src/lib/tag-hub.ts numberFirst: every collection page but 4 kept to compare).
   const bareWords = locale === "ar" ? phrase.replace(/^صور[ةه]?\s+/, "") : phrase;
   const title = shots
     ? numberFirst(tag)

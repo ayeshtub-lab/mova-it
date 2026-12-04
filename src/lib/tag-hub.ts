@@ -42,10 +42,11 @@ export const HUB_TAGS = new Set(
   ].map(normalizeTag),
 );
 
-// Phase 2's title test (his idea, 2026-11-25): these 7 put the number first, «36 صورة قهوة سوداء
-// حقيقية كأنها لك من الناس»; the other 8 of phase 2 keep «صور … كأنها لك — 36 صورة من الناس». They
-// are split evenly by impressions (457 and 492). Read on 4/12.
-export const NUMBER_FIRST = new Set(["ركوة_قهوة", "صور_قهوه_في_البيت", "صوف", "فنجان_قهوة_بالبيت", "صور_مزرعة_حقيقية", "شرفة", "حديقة_منزلية"].map(normalizeTag));
-export const numberFirst = (tag: string) => NUMBER_FIRST.has(normalizeTag(tag));
+// The number first in the title, «36 صورة قهوة سوداء حقيقية كأنها لك من الناس» (phase 2's test, his
+// idea 2026-11-25): read 4/12, the 7 number-first pages went 109 → 398 impressions (×3.7) while the
+// 8 that kept «صور … كأنها لك — 36 صورة من الناس» grew 22% and other tags 25%. Now every collection
+// page (his OK 4/12), but 4 of those 8 keep the old title, to go on comparing against.
+const OLD_TITLE = new Set(["كوب_قهوة", "غيوم_بيضاء", "ليل", "قطط"].map(normalizeTag));
+export const numberFirst = (tag: string) => HUB_TAGS.has(normalizeTag(tag)) && !OLD_TITLE.has(normalizeTag(tag));
 
 export const isHubTag = (tag: string) => HUB_TAGS.has(normalizeTag(tag));
