@@ -36,6 +36,13 @@ const load = cache(async (code: string, raw: string) => {
 
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
 
+// The film-title test (src/server/montage/parts.ts filmTitleTest, 6/12): its half of the films says
+// what the part shows — two or three of its shots' subjects — instead of the line every part shares.
+function describe(film: { test?: boolean; subjects?: string[] }, locale: string, shared: string, where: string) {
+  if (locale !== "ar" || !film.test || !film.subjects?.length) return shared;
+  return `فيديو حقيقي: ${film.subjects.join("، ")}${where}. لقطات ناس كانوا هناك، على زاومو.`.slice(0, 200);
+}
+
 // (2026-11-20 → 4/12) «فيديو» first in the titles of 10 film pages was a measured test: they fell
 // from 73 web impressions / 3 clicks to 53 / 0 while the other films grew 93%. Ended on his OK (4/12):
 // every film page keeps its own title.
@@ -48,7 +55,7 @@ export async function generateMetadata({ params }: PageProps<"/m/[code]/film/[pa
   const dict = await getDictionary(locale);
   const title = plain(found.film.title);
   const where = found.view.place?.name ?? found.view.placeName;
-  const description = fill(dict.filmPart.description, { title, where: where ? ` ${dict.moment.metaIn} ${where}` : "" });
+  const description = describe(found.film, locale, fill(dict.filmPart.description, { title, where: where ? ` ${dict.moment.metaIn} ${where}` : "" }), where ? ` ${dict.moment.metaIn} ${where}` : "");
   return {
     title: `${title} · ${dict.meta.brand}`,
     description,
@@ -79,7 +86,7 @@ export default async function FilmPartPage({ params }: PageProps<"/m/[code]/film
   const after = at >= 0 && at < numbers.length - 1 ? numbers[at + 1] : null;
   const another = inEnglish(next, locale).find((m) => m.firstPart !== null) ?? null;
   const n = (k: number) => k.toLocaleString(locale === "ar" ? "ar-EG" : "en");
-  const description = fill(dict.filmPart.description, { title, where: where ? ` ${dict.moment.metaIn} ${where}` : "" });
+  const description = describe(film, locale, fill(dict.filmPart.description, { title, where: where ? ` ${dict.moment.metaIn} ${where}` : "" }), where ? ` ${dict.moment.metaIn} ${where}` : "");
   const site = `https://${CANONICAL_HOST}`;
   const momentUrl = `${site}/m/${view.code}`;
   const url = `${momentUrl}/film/${film.part}`;

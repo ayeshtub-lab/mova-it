@@ -226,11 +226,37 @@ async function partTitleEn(momentTitleEn: string | null, part: number, shotIds: 
 // A part's name: the moment's, the part's number, and what its shots show (their SEO titles —
 // src/server/screening.ts) — close to its sisters, never the same.
 // `known`: the shots' titles already fetched (one query for all of a moment's parts).
-async function partTitle(momentTitle: string, part: number, shotIds: string[], known?: Map<string, string>) {
+// Test (6/12, his «آه، ابنيها»): on half the moments (filmTitleTest) the words people search come
+// first, without the photo titles' «صور» (it is a video), and the moment's name and part number last:
+// «نباتات خضراء وأشجار في حديقة عامة — من يومياتي، الجزء ٧» instead of «من يومياتي — الجزء ٧: صور
+// نباتات خضراء وأشجار في حديقة عامة». The other half keep the old name: the comparison. Read ~20/12.
+export const FILM_TITLE_TEST_FROM = new Date("2026-12-06T00:00:00+02:00");
+export function filmTitleTest(momentId: string) {
+  let h = 0;
+  for (const c of momentId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % 2 === 0;
+}
+// A shot's title as a video's words: the leading «صور / صورة» of the photo titles dropped.
+export const videoWords = (title: string) => title.replace(/^\s*(صور|صورة|صوره)\s+/, "").trim();
+// The different things a part's shots show (for its description), at most `max`.
+export function partSubjects(shotIds: string[], titled: Map<string, string>, max = 3) {
+  const out: string[] = [];
+  for (const id of shotIds) {
+    const t = titled.get(id);
+    if (!t) continue;
+    const w = videoWords(t);
+    if (w && !out.includes(w)) out.push(w);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+async function partTitle(momentTitle: string, part: number, shotIds: string[], known?: Map<string, string>, momentId?: string) {
   const titled = known ?? (await shotTitles(shotIds));
   const words = shotIds.map((id) => titled.get(id)).filter((t): t is string => !!t);
   const about = words[0] ?? "";
-  return `${momentTitle} — الجزء ${part.toLocaleString("ar-EG")}${about ? `: ${about}` : ""}`.slice(0, 160);
+  const n = part.toLocaleString("ar-EG");
+  if (momentId && filmTitleTest(momentId) && videoWords(about)) return `${videoWords(about)} — ${momentTitle}، الجزء ${n}`.slice(0, 160);
+  return `${momentTitle} — الجزء ${n}${about ? `: ${about}` : ""}`.slice(0, 160);
 }
 
 // What a moment needs next, if anything: a part to remake (one of its shots is gone), or a new part
@@ -278,7 +304,7 @@ export async function duePart(momentId: string, _now = new Date(), { remakes = t
     // (A sound its owner picked by hand stays with it: «🎵 غيّر الصوت».) A part of ten stays one of ten.
     const ten = !!made.signature?.startsWith(`${TEN_STYLE}:`);
     const style = made.signature?.split(":")[0] || PART_STYLE;
-    return { part, shots: kept, seconds: ten ? tenSeconds(kept) : stretch(kept, await remakeSeconds(kept)), title: made.title ?? (await partTitle(moment.title, part, kept.map((s) => s.id))), remake: true, soundKey: made.soundKey, ten, style };
+    return { part, shots: kept, seconds: ten ? tenSeconds(kept) : stretch(kept, await remakeSeconds(kept)), title: made.title ?? (await partTitle(moment.title, part, kept.map((s) => s.id), undefined, moment.id)), remake: true, soundKey: made.soundKey, ten, style };
   }
 
   // A new part: the next TEN shots no part has yet, in the order they were taken — none before ten
@@ -288,7 +314,7 @@ export async function duePart(momentId: string, _now = new Date(), { remakes = t
   if (pending.length < TEN) return null;
   const ten = pending.slice(0, TEN);
   const part = (Math.max(0, ...latest.keys()) || 0) + 1;
-  return { part, shots: ten, seconds: tenSeconds(ten), title: await partTitle(moment.title, part, ten.map((s) => s.id)), remake: false, soundKey: null as string | null, ten: true, style: TEN_STYLE };
+  return { part, shots: ten, seconds: tenSeconds(ten), title: await partTitle(moment.title, part, ten.map((s) => s.id), undefined, moment.id), remake: false, soundKey: null as string | null, ten: true, style: TEN_STYLE };
 }
 
 // Every 30 minutes (cron «montages»): ONE part made across the whole site — the most recently
@@ -380,7 +406,7 @@ export async function filmParts(momentId: string, code: string, lasting: boolean
       .sort((a, b) => a.part! - b.part!)
       .map(async (m) => ({
         part: m.part!,
-        title: moment ? await partTitle(moment.title, m.part!, m.angleIds, titles) : (m.title ?? ""),
+        title: moment ? await partTitle(moment.title, m.part!, m.angleIds, titles, momentId) : (m.title ?? ""),
         titleEn: moment ? await partTitleEn(moment.titleEn, m.part!, m.angleIds, titlesEn) : null,
         durationSec: m.durationSec,
         at: m.finishedAt ?? m.createdAt,
@@ -411,7 +437,9 @@ export async function publicPart(code: string, part: number) {
     include: { moment: { select: { title: true, titleEn: true } } },
   });
   if (!m) return null;
-  return { path: m.videoUrl!, part, title: await partTitle(m.moment.title, part, m.angleIds), titleEn: await partTitleEn(m.moment.titleEn, part, m.angleIds), durationSec: m.durationSec, at: m.finishedAt ?? m.createdAt, poster: m.angleIds[0] ?? null };
+  const titled = await shotTitles(m.angleIds);
+  const test = filmTitleTest(m.momentId);
+  return { path: m.videoUrl!, part, test, subjects: partSubjects(m.angleIds, titled), title: await partTitle(m.moment.title, part, m.angleIds, titled, m.momentId), titleEn: await partTitleEn(m.moment.titleEn, part, m.angleIds), durationSec: m.durationSec, at: m.finishedAt ?? m.createdAt, poster: m.angleIds[0] ?? null };
 }
 
 // A public moment's finished part numbers, in order (the film page's «◀ الجزء ٢ · الجزء ٤ ▶»).
@@ -429,7 +457,7 @@ export async function sitemapParts() {
   const made = await db.montage.findMany({
     where: { part: { not: null }, status: "READY", videoUrl: { not: null }, moment: { visibility: "PUBLIC", status: "ACTIVE", kind: { in: ["EVERYDAY", "BIG"] }, demo: false } },
     orderBy: { createdAt: "desc" },
-    select: { part: true, angleIds: true, durationSec: true, finishedAt: true, createdAt: true, moment: { select: { code: true, title: true, titleEn: true } } },
+    select: { part: true, momentId: true, angleIds: true, durationSec: true, finishedAt: true, createdAt: true, moment: { select: { code: true, title: true, titleEn: true } } },
   });
   const seen = new Set<string>();
   const out = [];
@@ -437,7 +465,7 @@ export async function sitemapParts() {
     const key = `${m.moment.code}-${m.part}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ code: m.moment.code, part: m.part!, title: await partTitle(m.moment.title, m.part!, m.angleIds), titleEn: await partTitleEn(m.moment.titleEn, m.part!, m.angleIds), durationSec: m.durationSec, at: m.finishedAt ?? m.createdAt, poster: m.angleIds[0] ?? null });
+    out.push({ code: m.moment.code, part: m.part!, title: await partTitle(m.moment.title, m.part!, m.angleIds, undefined, m.momentId), titleEn: await partTitleEn(m.moment.titleEn, m.part!, m.angleIds), durationSec: m.durationSec, at: m.finishedAt ?? m.createdAt, poster: m.angleIds[0] ?? null });
   }
   return out;
 }
