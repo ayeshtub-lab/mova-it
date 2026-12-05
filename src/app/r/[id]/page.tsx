@@ -6,6 +6,7 @@ import { JsonLd } from "@/app/JsonLd";
 import { SiteHeader } from "@/app/SiteHeader";
 import { getDictionary, getLocale } from "@/i18n/server";
 import { plain } from "@/lib/clip";
+import { videoWords } from "@/server/montage/parts";
 import { CANONICAL_HOST } from "@/lib/hosts";
 import { publicReel } from "@/server/reel";
 import { topicLinkFor } from "@/server/videos";
@@ -23,7 +24,8 @@ const load = cache((id: string) => publicReel(id));
 const titleOf = (r: NonNullable<Awaited<ReturnType<typeof load>>>) => `${plain(r.line)} — فيديو من «${plain(r.moment.title)}»`;
 const textOf = (r: NonNullable<Awaited<ReturnType<typeof load>>>) => {
   const stories = r.shots.map((s) => plain(s.note ?? "")).filter(Boolean).join(" ");
-  const what = r.shots.map((s) => plain(s.aiTitle ?? "")).filter(Boolean).slice(0, 3).join("، ");
+  // (the photo titles' leading «صور» dropped: «فيديو قصير من صور حقيقية: صور قهوة…» said it twice — 6/12)
+  const what = r.shots.map((s) => videoWords(plain(s.aiTitle ?? ""))).filter(Boolean).slice(0, 3).join("، ");
   return (stories || `فيديو قصير من صور حقيقية: ${what}.`).slice(0, 300) + ` صوّره ${r.user.displayName} على زاومو.`;
 };
 
