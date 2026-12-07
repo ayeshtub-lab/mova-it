@@ -39,8 +39,7 @@ export default async function NewCardPage({ searchParams }: PageProps<"/card/new
   const { shot: id, card: cardId, story: storyParam } = await searchParams;
   const shot = typeof id === "string" ? await publicShot(id) : null;
   // «📲 اعملها حالة»: opens on the story format. Since 2026-11-24 any photo may be made a story (the
-  // switch in CardEditor). The button on photo pages is still only on the pilot accounts' photos
-  // (src/lib/status-pilot.ts).
+  // switch in CardEditor). Since 2026-12-07 the button is on every public photo page too.
   const story = storyParam === "1" && !!shot && shot.mediaType !== "VIDEO";
   const [user, locale] = await Promise.all([getCurrentUser(), getLocale()]);
   // «✏️ عدّلها»: one's own published card on this picture (anyone else's: a new card instead).

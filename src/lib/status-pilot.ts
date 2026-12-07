@@ -10,8 +10,9 @@
 // - «عربي»
 // - «ayesh 2024»
 //
-// Read in GA (status_open / status_saved) after two weeks. If people use it, open it to every
-// member who opts in.
+// Read 2026-12-07 (3 saved of ~40 pilot-photo views, one person) → his «افتحها للكل»: the button
+// is now on every public photo. This list stays as the accounts whose photos we may use ourselves
+// (src/server/auto-cards.ts, src/lib/video-test.ts).
 export const STATUS_PILOT = new Set([
   "cmuenkdta000204kusszcnsku", // زاومو
   "cmuhfynnq000304jttlddm1ge", // صاحب الظل

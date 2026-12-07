@@ -1,7 +1,6 @@
 import { localizeShot } from "@/server/localize";
 import { SpotAside } from "@/app/SpotAside";
 import { CARDS_PUBLIC } from "@/lib/card-styles";
-import { isStatusPilot } from "@/lib/status-pilot";
 import { videoTestText, videoTestTitle, videoTestTopic } from "@/lib/video-test";
 import { alternatesFor } from "@/i18n/alternates";
 import { SendToFriend } from "@/app/SendToFriend";
@@ -325,9 +324,10 @@ export default async function ShotPage({ params }: PageProps<"/m/[code]/a/[id]">
         >
           {t.watchAll}
         </Link>
-        {/* «📲 اعملها حالة» (the 2026-11-23 pilot, src/lib/status-pilot.ts): this photo upright for
-            a status or story, with a small zawmo.com mark. Only on the pilot accounts' photos. */}
-        {!isVideo && isStatusPilot(shot.contributorId) && (
+        {/* «📲 اعملها حالة» (pilot 2026-11-23; open to every public photo since 2026-12-07, his
+            «افتحها للكل» after the 7/12 read): this photo upright for a status or story, with a small
+            zawmo.com mark and the photographer's credit. */}
+        {!isVideo && (
           <Link
             prefetch={false}
             href={`/card/new?shot=${shot.id}&story=1`}

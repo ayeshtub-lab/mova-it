@@ -2,7 +2,6 @@
 
 import { askSignIn } from "@/app/SignInSheet";
 import { plain } from "@/lib/clip";
-import { isStatusPilot } from "@/lib/status-pilot";
 import { ShareSheet } from "@/app/ShareSheet";
 import { download, progressText, shareFile } from "@/lib/share-file";
 import Link from "next/link";
@@ -219,7 +218,7 @@ export function AngleGallery({
   continueTo?: { code: string; next: NextMoment[]; labels: { next: string; done: string; hint: string; back: string } };
   // «💌 اعملها بطاقة» on the rail (2026-10-23): given for a public moment only (a card is of a public shot).
   cardLabel?: string;
-  // «📲 اعملها حالة» on the rail (2026-11-23 pilot, src/lib/status-pilot.ts).
+  // «📲 اعملها حالة» on the rail (2026-11-23 pilot; every public photo since 2026-12-07).
   statusLabel?: string;
   // «⬇️ نزّلها» on the rail (2026-11-08): a public moment's photo saved as its marked copy.
   saveLabel?: string;
@@ -1535,8 +1534,8 @@ export function AngleGallery({
                   {/* (2026-11-23) The viewer's links are not preloaded (prefetch={false}). Each slide's 💌, sound
                       and profile links were fetched as they came on screen: 6.7K /card/new requests a week
                       with hardly any cards made (Vercel CDN Requests). */}
-                  {/* «📲 اعملها حالة» (the 2026-11-23 pilot): only on the pilot accounts' photos. */}
-                  {cardLabel && statusLabel && a.mediaType === "PHOTO" && a.profileId && isStatusPilot(a.profileId) && (
+                  {/* «📲 اعملها حالة»: on every public photo since 2026-12-07 (the pilot was only the pilot accounts'). */}
+                  {cardLabel && statusLabel && a.mediaType === "PHOTO" && (
                     <>
                       <Link prefetch={false} href={`/card/new?shot=${a.id}&story=1`} rel="nofollow" aria-label={statusLabel} className={`${railButton} text-3xl`}>
                         <span aria-hidden="true">📲</span>
