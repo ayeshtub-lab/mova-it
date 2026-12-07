@@ -12,7 +12,7 @@ import { getDictionary, getLocale } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/session";
 import { listTag } from "@/server/discover";
 import { inEnglish } from "@/server/localize";
-import { isHubTag, numberFirst } from "@/lib/tag-hub";
+import { isHubTag, numberFirst, statusFirst } from "@/lib/tag-hub";
 import { normalizeTag } from "@/lib/hashtags";
 import { blockedIdsFor } from "@/server/moderation";
 import { tagFamily, tagHub } from "@/server/tag-hub";
@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: PageProps<"/tag/[tag]">): Pro
     : dict.tag.metaTitle.replace("{phrase}", phrase);
   const description = clip(
     shots && hub
-      ? dict.tag.hubMetaDescription.replace("{shots}", shots).replace("{phrase}", phrase).replace("{bare}", locale === "ar" ? phrase.replace(/^صور[ةه]?\s+/, "") : "").replace("{people}", plural(locale, dict.plurals.people, hub.people))
+      ? (statusFirst(tag) ? dict.tag.hubMetaDescriptionStatus : dict.tag.hubMetaDescription).replace("{shots}", shots).replace("{phrase}", phrase).replace("{bare}", locale === "ar" ? phrase.replace(/^صور[ةه]?\s+/, "") : "").replace("{people}", plural(locale, dict.plurals.people, hub.people))
       : dict.tag.metaDescription.replace("{phrase}", phrase).replace("{titles}", titles.join(locale === "ar" ? "، " : ", ")),
   );
   return {

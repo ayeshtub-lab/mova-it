@@ -49,4 +49,30 @@ export const HUB_TAGS = new Set(
 const OLD_TITLE = new Set(["كوب_قهوة", "غيوم_بيضاء", "ليل", "قطط"].map(normalizeTag));
 export const numberFirst = (tag: string) => HUB_TAGS.has(normalizeTag(tag)) && !OLD_TITLE.has(normalizeTag(tag));
 
+// «📲 اعملها حالة» first in the search description (his OK 2026-12-07, «آه، جهّزها»): people see
+// us (web impressions ×2 in two weeks) but hardly click — 20 a week — because Google hands them
+// the picture itself. A ready 9:16 status with their own words is what Google can't give, and from
+// 7/12 the button is on every public photo. Half the collection pages lead with it; the other half
+// keep «… كأنها لك، وتنزيلها مجاني للحالة والستوري.» to compare. Twins stay in the same half
+// (قهوة → صور_قهوة_حقيقية; both حلويات pages are in the other half). Read ~21/12 and ~4/1: web
+// impressions, clicks, CTR per half (GSC, page contains /tag/).
+const STATUS_FIRST = new Set(
+  [
+    "صور_قهوة_حقيقية",
+    "قهوة",
+    "قهوة_المساء",
+    "روقان",
+    "صور_نباتات_خضراء",
+    "كوب_قهوة",
+    "صور_قهوه_في_البيت",
+    "ليل",
+    "فنجان_قهوة_بالبيت",
+    "قطط",
+    "شرفة",
+    "شفق",
+    "حديقة_منزلية",
+  ].map(normalizeTag),
+);
+export const statusFirst = (tag: string) => HUB_TAGS.has(normalizeTag(tag)) && STATUS_FIRST.has(normalizeTag(tag));
+
 export const isHubTag = (tag: string) => HUB_TAGS.has(normalizeTag(tag));
