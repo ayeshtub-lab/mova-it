@@ -7,7 +7,7 @@ import { systemUser } from "@/server/daily";
 import { resolveSound } from "@/server/sound-resolve";
 import { bestShots, MIN_ANGLES, PARTS_SHOWN } from "./index";
 import { renderMontage } from "./render";
-import { viewUrl } from "@/server/media";
+import { blobExists, viewUrl } from "@/server/media";
 
 // «أجزاء» (agreed with the owner of the site, 2026-10-15): a moment's film no longer squeezes every
 // shot into one 40-second video that is remade as shots arrive (cutting duaas short, skipping
@@ -195,7 +195,7 @@ async function liveShots(momentId: string) {
   const found = await db.angle.findMany({
     where: { momentId, status: "READY", mediaPath: { not: null }, AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, { OR: [{ screening: null }, { screening: { not: "repost" } }] }] },
     orderBy: [{ capturedAt: "asc" }, { uploadedAt: "asc" }],
-    select: { id: true, contributorId: true, mediaType: true, capturedAt: true, uploadedAt: true, pickedAt: true, durationSec: true, soundKey: true },
+    select: { id: true, contributorId: true, mediaType: true, capturedAt: true, uploadedAt: true, pickedAt: true, durationSec: true, soundKey: true, mediaPath: true },
   });
   return bestShots(found, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 }
@@ -262,7 +262,7 @@ async function partTitle(momentTitle: string, part: number, shotIds: string[], k
 // What a moment needs next, if anything: a part to remake (one of its shots is gone), or a new part
 // from the shots no part has yet. Null when nothing is due.
 // `remakes: false`: only a new part (makeDuePart looks for those first).
-export async function duePart(momentId: string, _now = new Date(), { remakes = true } = {}) {
+export async function duePart(momentId: string, _now = new Date(), { remakes = true, hasFile = blobExists } = {}) {
   const moment = await db.moment.findUnique({ where: { id: momentId }, select: { id: true, title: true, kind: true, status: true } });
   if (!moment || moment.kind === "STORY" || moment.kind === "DAILY" || moment.status !== "ACTIVE") return null;
   // «📖 سور من القرآن» (his 20/11): pages of the mushaf never go into parts — each page has its own
@@ -312,7 +312,16 @@ export async function duePart(momentId: string, _now = new Date(), { remakes = t
   const used = new Set([...latest.values()].flatMap((m) => m.angleIds));
   const pending = shots.filter((s) => !used.has(s.id));
   if (pending.length < TEN) return null;
-  const ten = pending.slice(0, TEN);
+  // Only shots whose file is there: three lost ones failed the same part three times a day for ten
+  // days (21/12), and no other shot of that moment got its part.
+  const ten: typeof pending = [];
+  for (let i = 0; i < pending.length && ten.length < TEN; i += TEN) {
+    const some = pending.slice(i, i + TEN);
+    const there = await Promise.all(some.map((s) => hasFile(s.mediaPath!)));
+    ten.push(...some.filter((_, j) => there[j]));
+  }
+  if (ten.length < TEN) return null;
+  ten.length = TEN;
   const part = (Math.max(0, ...latest.keys()) || 0) + 1;
   return { part, shots: ten, seconds: tenSeconds(ten), title: await partTitle(moment.title, part, ten.map((s) => s.id), undefined, moment.id), remake: false, soundKey: null as string | null, ten: true, style: TEN_STYLE };
 }

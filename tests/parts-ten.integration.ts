@@ -4,9 +4,12 @@
 import "./env";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
-import { duePart, partLength } from "../src/server/montage/parts";
+import { duePart as due10, partLength } from "../src/server/montage/parts";
 
 const TAG = "[tentest]";
+// (These rows have no files: every one counts as there, but the ones named lost.)
+const lost = new Set<string>();
+const duePart = (id: string, now?: Date) => due10(id, now, { hasFile: async (p) => !lost.has(p) });
 const out: string[] = [];
 const check = async (name: string, fn: () => Promise<void>) => {
   await fn();
@@ -37,6 +40,14 @@ async function main() {
       assert.ok(partLength(due.seconds) <= 40, String(partLength(due.seconds)));
       assert.equal(due.ten, true);
       assert.equal(due.style, "ten-1");
+    });
+
+    await check("a shot whose file is gone is passed over; fewer than ten left: no part", async () => {
+      lost.add("x2.jpg");
+      assert.deepEqual((await duePart(moment.id))?.shots.map((s) => s.id), [...ids.slice(0, 2), ...ids.slice(3, 11)]);
+      for (const i of [3, 4]) lost.add(`x${i}.jpg`);
+      assert.equal(await duePart(moment.id), null);
+      lost.clear();
     });
 
     await check("an old part in an older style is never made again for the style; the 2 left wait for ten", async () => {

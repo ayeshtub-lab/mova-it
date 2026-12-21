@@ -52,6 +52,16 @@ async function main() {
       assert.equal(await (await get(`${a.id}.jpg`)).text(), "full");
     });
 
+    await check("a shot's picture stays a week in the CDN under its own tag; «not found» is never kept", async () => {
+      const res = await get(`${a.id}-small.jpg`);
+      assert.equal(res.headers.get("vercel-cdn-cache-control"), "public, s-maxage=604800");
+      assert.equal(res.headers.get("vercel-cache-tag"), `shot-${a.id}`);
+      assert.equal(res.headers.get("cache-control"), "public, max-age=3600");
+      const none = await get(`${f.id}.jpg`);
+      assert.equal(none.headers.get("vercel-cdn-cache-control"), null);
+      assert.equal(none.headers.get("cache-control"), null);
+    });
+
     await check("friends' moments and «لحظة اليوم»: private links, and /i/ says not found", async () => {
       const view = await getMomentView(friends.code, owner);
       assert.ok(view?.angles[0].gridUrl?.includes("vercel-storage.com"), "a private, expiring link");

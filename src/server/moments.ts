@@ -11,6 +11,7 @@ import { computeWhyNowScore } from "@/lib/movaEngine";
 import { coverOf, publicCover, viewUrl } from "@/server/media";
 import { commentCounts } from "@/server/comments";
 import { viewCounts } from "@/server/profile";
+import { forgetPictures } from "@/server/picture-cache";
 import { reactionsFor, savedFor } from "@/server/reactions";
 import { screenText } from "@/server/screening";
 import { isNew } from "@/lib/site";
@@ -350,7 +351,11 @@ export async function setMomentVisibility(user: User, code: string, raw: unknown
   if (!moment) throw new MomentError("not_found");
   if (moment.creatorId !== user.id) throw new MomentError("forbidden");
   if (visibility === Visibility.PUBLIC && user.isGuest) throw new MomentError("official_required");
-  return db.moment.update({ where: { id: moment.id }, data: { visibility } });
+  const updated = await db.moment.update({ where: { id: moment.id }, data: { visibility } });
+  if (moment.visibility === Visibility.PUBLIC && visibility !== Visibility.PUBLIC) {
+    forgetPictures((await db.angle.findMany({ where: { momentId: moment.id }, select: { id: true } })).map((a) => a.id));
+  }
+  return updated;
 }
 
 // «لحظة اليوم» is started by the Zawmo system account: public, kind DAILY.

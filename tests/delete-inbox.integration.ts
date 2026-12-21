@@ -6,7 +6,9 @@
 import "./env";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
+import { del, put } from "@vercel/blob";
 import { AngleError, deleteMoment, deleteMyShots } from "../src/server/angles";
+import { blobExists } from "../src/server/media";
 import { markThreadsSeen, messagesSince, sendMessage, unreadCount } from "../src/server/inbox";
 
 const TAG = "[delinboxtest]";
@@ -43,6 +45,22 @@ async function main() {
       assert.equal((await deleteMoment(owner, m.code)).deleted, 2);
       assert.equal(await db.moment.findUnique({ where: { id: m.id } }), null);
       assert.equal(await db.angle.count({ where: { momentId: m.id } }), 0);
+    });
+
+    await check("a shot moved to another moment keeps its files when the old moment is deleted", async () => {
+      const [from, to] = [await moment(), await moment()];
+      const [moved, stays] = [await shot(from.id, owner.id), await shot(from.id, owner.id)];
+      const file = (id: string, end: string) => `m/${from.id}/${id}${end}`;
+      const paths = [file(moved.id, ".jpg"), file(moved.id, "-small.jpg"), file(stays.id, ".jpg"), `m/${from.id}/montage-${stays.id}.mp4`];
+      await Promise.all(paths.map((p) => put(p, Buffer.from("x"), { access: "private", addRandomSuffix: false })));
+      try {
+        await db.angle.update({ where: { id: moved.id }, data: { momentId: to.id, mediaPath: paths[0], smallPath: paths[1] } });
+        await db.angle.update({ where: { id: stays.id }, data: { mediaPath: paths[2] } });
+        assert.equal((await deleteMoment(owner, from.code)).deleted, 1);
+        assert.deepEqual(await Promise.all(paths.map(blobExists)), [true, true, false, false]);
+      } finally {
+        await del(paths).catch(() => {});
+      }
     });
 
     await check("«لحظة اليوم» can't be deleted, even by its creator", async () => {

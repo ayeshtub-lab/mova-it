@@ -17,6 +17,10 @@ export default function robots(): MetadataRoute.Robots {
       // return. Only it — facebookexternalhit (the picture when a link is shared on Facebook or
       // WhatsApp) and Meta-ExternalFetcher (a person's own request) are other names and stay open.
       { userAgent: "meta-externalagent", disallow: "/" },
+      // SEO tools' crawlers (2026-12-21, his «آه جهزهم» on costs): thousands of asks a week, for
+      // reports sold to others, and never a visitor. By name only — no search engine, no link
+      // preview and no AI answer is among them.
+      { userAgent: ["SERankingBacklinksBot", "AhrefsBot", "SemrushBot", "MJ12bot"], disallow: "/" },
     ],
     // The Arabic map, and the English one apart (2026-11-20).
     sitemap: [`https://${CANONICAL_HOST}/sitemap.xml`, `https://${CANONICAL_HOST}/sitemap-en.xml`],

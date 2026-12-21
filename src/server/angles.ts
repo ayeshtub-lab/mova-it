@@ -13,6 +13,7 @@ import { blobExists, viewUrl } from "@/server/media";
 import { ffmpeg, probeDuration } from "@/server/ffmpeg";
 import { screenAngle, screeningEnabled, screenText, type ShotContext } from "@/server/screening";
 import { deleteFromStream } from "@/server/stream";
+import { forgetPictures } from "@/server/picture-cache";
 import { searchTopicsForGemini } from "@/server/search-console";
 import { regionOf } from "@/server/english-place";
 import { hamming, isDhash, twinVerdict } from "@/lib/dhash";
@@ -237,6 +238,7 @@ export async function setVideoCover(user: User, angleId: string, bytes: Buffer) 
   await put(path, bytes, { access: "private", contentType: "image/jpeg", addRandomSuffix: false });
   await db.angle.update({ where: { id: angle.id }, data: { thumbPath: path } });
   if (angle.thumbPath && angle.thumbPath !== path) await del(angle.thumbPath).catch(() => {});
+  forgetPictures([angle.id]);
 }
 
 // Deletes an angle for good: its files, its reactions, and every montage it appears in
@@ -255,6 +257,7 @@ export async function deleteAngle(user: User, angleId: string) {
   ]);
   // After the rows are gone, so a failed storage call can never leave a visible angle without its file.
   if (files.length) await del(files).catch((error) => console.error("deleteAngle: blob cleanup failed", angle.id, error));
+  forgetPictures([angle.id]);
   await deleteFromStream(angle.streamUid);
 }
 
@@ -265,17 +268,30 @@ export async function deleteMoment(user: User, code: string) {
   const moment = await db.moment.findUnique({ where: { code: code.toUpperCase() } });
   if (!moment || (moment.creatorId !== user.id && !staffOver(user, moment)) || moment.kind === "DAILY") throw new AngleError("not_found");
   const [angles, montages] = await Promise.all([
-    db.angle.findMany({ where: { momentId: moment.id }, select: { mediaPath: true, thumbPath: true, smallPath: true, caption: true, streamUid: true } }),
+    db.angle.findMany({ where: { momentId: moment.id }, select: { id: true, mediaPath: true, thumbPath: true, smallPath: true, caption: true, streamUid: true } }),
     db.montage.findMany({ where: { momentId: moment.id }, select: { videoUrl: true } }),
   ]);
   const files = [...angles.flatMap((a) => [a.mediaPath, a.thumbPath, a.smallPath, parseCaption(a.caption)?.path]), ...montages.map((m) => m.videoUrl)].filter((p): p is string => !!p);
   await db.moment.delete({ where: { id: moment.id } });
   // Also whatever else was made under the moment's folder («🆕 الجديد», the daily film…).
   const folder = await list({ prefix: `m/${moment.id}/` }).then((r) => r.blobs.map((b) => b.pathname)).catch(() => []);
-  const all = [...new Set([...files, ...folder])];
+  // But never a file of a shot that moved to another moment (it keeps its address, under this
+  // folder): three of his own were lost this way on 10/12. Unknown (the query failed) → all kept.
+  const kept = await filesOfMovedShots(folder).catch((error) => (console.error("deleteMoment: moved shots unknown", moment.id, error), new Set(folder)));
+  const all = [...new Set([...files, ...folder.filter((p) => !kept.has(p))])];
   if (all.length) await del(all).catch((error) => console.error("deleteMoment: blob cleanup failed", moment.id, error));
   for (const a of angles) await deleteFromStream(a.streamUid);
+  forgetPictures(angles.map((a) => a.id));
   return { deleted: angles.length };
+}
+
+// Of a deleted moment's files (m/MOMENT/SHOT.jpg, SHOT-small.jpg, SHOT-cover-….jpg…), the ones whose
+// shot still exists: it was moved elsewhere before.
+const SHOT_OF_FILE = /^m\/[a-z0-9]+\/([a-z0-9]{20,40})(?=[-.])/;
+export async function filesOfMovedShots(paths: string[]) {
+  const ids = [...new Set(paths.flatMap((p) => SHOT_OF_FILE.exec(p)?.[1] ?? []))];
+  const living = new Set(ids.length ? (await db.angle.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((a) => a.id) : []);
+  return new Set(paths.filter((p) => living.has(SHOT_OF_FILE.exec(p)?.[1] ?? "")));
 }
 
 // «احذف لقطاتي من هاللحظة»: someone removes every shot of theirs from a moment at once.
@@ -450,6 +466,7 @@ export async function repairBlackCover(angleId: string) {
   await posterFromVideo(angle.mediaPath, path);
   await db.angle.update({ where: { id: angle.id }, data: { thumbPath: path } });
   await del(angle.thumbPath).catch(() => {});
+  forgetPictures([angle.id]);
   return true;
 }
 
@@ -513,12 +530,14 @@ export async function recheckUnscreened(take = 4) {
       const repost = verdict.repost && !angle.contributor.verified ? verdict.repost : null;
       await db.angle.update({ where: { id: angle.id }, data: { screening: repost ? "repost" : "allowed", screenedAt: now, scene: verdict.scene ?? null, seenText: verdict.seen ?? null, aiText: verdict.text ?? null, aiTitle: verdict.seoTitle ?? null, aiTitleEn: verdict.seoTitleEn ?? null, aiTextEn: verdict.textEn ?? null } });
       if (repost) await db.report.create({ data: { momentId: angle.momentId, angleId: angle.id, reason: "REPOST", note: repost.slice(0, 500) } });
+      if (repost) forgetPictures([angle.id]);
       done++;
     } else if (verdict.result === "blocked") {
       await db.$transaction([
         db.angle.update({ where: { id: angle.id }, data: { status: "HIDDEN", screening: "blocked", screenedAt: now } }),
         db.report.create({ data: { momentId: angle.momentId, angleId: angle.id, reason: "AI", note: `${verdict.category}: ${verdict.reason}`.slice(0, 500) } }),
       ]);
+      forgetPictures([angle.id]);
       done++;
     }
   }
@@ -605,6 +624,7 @@ export async function screenForPublic(momentId: string) {
       db.angle.update({ where: { id: angle.id }, data: { status: "HIDDEN", screening: verdict?.result ?? null, screenedAt: verdict ? now : null } }),
       db.report.create({ data: { momentId, angleId: angle.id, reason: "AI", note: note.slice(0, 500) } }),
     ]);
+    forgetPictures([angle.id]);
   }
 }
 

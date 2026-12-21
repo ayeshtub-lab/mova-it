@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { parseCaption } from "@/lib/caption";
 import { systemUser } from "@/server/daily";
 import { deleteFromStream } from "@/server/stream";
+import { forgetPictures } from "@/server/picture-cache";
 
 // Deleting your account (self-service, immediate). Gone: the account and everything that
 // is yours — shots with their files, comments, likes, saves, messages, follows, the
@@ -57,5 +58,6 @@ export async function deleteAccount(user: User) {
   // which scripts/cleanup.ts removes.
   for (let i = 0; i < files.length; i += 100) await del(files.slice(i, i + 100)).catch(() => {});
   for (const a of myAngles) await deleteFromStream(a.streamUid);
+  forgetPictures(myAngleIds);
   return { shots: myAngleIds.length, moments: drop.length, handedOver: handOver.length };
 }

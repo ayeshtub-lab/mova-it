@@ -3,6 +3,7 @@ import type { User } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { visibleAngle } from "@/server/access";
 import { coverOf } from "@/server/media";
+import { forgetPictures } from "@/server/picture-cache";
 
 // COPYRIGHT: «this is mine (or someone else's), shared without permission». (The automatic
 // check files «AI» and «REPOST» itself.)
@@ -70,6 +71,7 @@ export async function reportContent(user: User, input: ReportInput) {
   // picture on a member's public moment). The report stays open, so /admin lists it as «مخفية»
   // with «إبقاؤها مخفية» or «لا مشكلة، أعِدها» (resolveReport puts it back to READY).
   if (user.isAdmin && !target.commentId && target.angleId) await db.angle.updateMany({ where: { id: target.angleId, status: "READY" }, data: { status: "HIDDEN" } });
+  if (user.isAdmin && !target.commentId && target.angleId) forgetPictures([target.angleId]);
   if (input.block === true) await blockUser(user, target.authorId);
 }
 
@@ -151,6 +153,7 @@ export async function resolveReports(admin: User, key: string, action: "hide" | 
   const where = type === "c" ? { commentId: id, resolvedAt: null } : { angleId: id, commentId: null, resolvedAt: null };
 
   if (action === "hide" && type === "a") await db.angle.update({ where: { id }, data: { status: "HIDDEN" } });
+  if (action === "hide" && type === "a") forgetPictures([id]);
   // "No problem" on an angle the automatic check hid: a false alarm, so put it back.
   // An admin's "no problem" also counts as a passed check (so it may show in Discover).
   if (action === "dismiss" && type === "a") await db.angle.updateMany({ where: { id, status: "HIDDEN" }, data: { status: "READY", screening: "allowed" } });

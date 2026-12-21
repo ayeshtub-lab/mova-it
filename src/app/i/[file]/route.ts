@@ -1,5 +1,6 @@
 import { publicCard, saveSmallCard, smallCardPath } from "@/server/cards";
 import { viewUrl } from "@/server/media";
+import { pictureTag } from "@/server/picture-cache";
 import { publicPart } from "@/server/montage/parts";
 import { partCoverPath } from "@/server/montage/render";
 import { publicShot } from "@/server/seo";
@@ -62,17 +63,22 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
 
   const file = await fetch(url).catch(() => null);
   if (!file?.ok || !file.body) return new Response("Not found", { status: 404 });
-  return image(file);
+  return image(file, false, pictureTag(shot!.id));
 }
 
-function image(file: Response, notInSearch = false) {
+// `tag`: a shot's own picture — a week in Vercel's CDN, taken out by this tag the moment the shot is
+// deleted, hidden, made private or given another cover (src/server/picture-cache.ts). The rest
+// (cards, reels, film covers) a day, as before.
+function image(file: Response, notInSearch = false, tag?: string) {
   return new Response(file.body, {
     headers: {
       "content-type": file.headers.get("content-type") ?? "image/jpeg",
       // CDN a day (6 h until 2/12: /i was ~15K function calls a day, a quarter of the server time and
       // most of the origin transfer — his «1و2و3» on Vercel's credit running out). A shot made private
       // or deleted leaves the cache within a day at most.
-      "cache-control": "public, max-age=3600, s-maxage=86400",
+      ...(tag
+        ? { "cache-control": "public, max-age=3600", "vercel-cdn-cache-control": "public, s-maxage=604800", "vercel-cache-tag": tag }
+        : { "cache-control": "public, max-age=3600, s-maxage=86400" }),
       "x-content-type-options": "nosniff",
       ...(notInSearch ? { "x-robots-tag": "noindex" } : {}),
     },

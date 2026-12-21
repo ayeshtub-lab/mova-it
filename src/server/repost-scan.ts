@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { forgetPictures } from "@/server/picture-cache";
 import { screenAngle } from "@/server/screening";
 
 // One pass over the shots checked before the check also asked «is this clearly someone else's?»
@@ -31,6 +32,7 @@ export async function rescanReposts(limit = 20, budgetMs = 90_000) {
       await db.angle.update({ where: { id: s.id }, data: { screenedAt: new Date(), ...(repost ? { screening: "repost" } : {}) } });
       if (repost) {
         await db.report.create({ data: { momentId: s.momentId, angleId: s.id, reason: "REPOST", note: repost.slice(0, 500) } });
+        forgetPictures([s.id]);
         flagged++;
       }
       checked++;

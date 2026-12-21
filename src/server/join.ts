@@ -5,6 +5,7 @@ import { coverOf } from "@/server/media";
 import { blockedIdsFor } from "@/server/moderation";
 import { newCode } from "@/server/moments";
 import { notify } from "@/server/notifications";
+import { forgetPictures } from "@/server/picture-cache";
 import { placeViews } from "@/server/places";
 import { likeness, pictureBase64, type Likeness } from "@/server/screening";
 import placesData from "@/data/places.json";
@@ -287,6 +288,7 @@ export async function giveBack(hostId: string, angleId: string) {
     db.angle.update({ where: { id: angleId }, data: { momentId: home.id, joinedFrom: Prisma.DbNull } }),
     db.notification.deleteMany({ where: { angleId, kind: "JOINED" } }),
   ]);
+  forgetPictures([angleId]); // (its own moment may not be public)
   return { code: home.code };
 }
 
