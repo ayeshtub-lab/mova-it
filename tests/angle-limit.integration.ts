@@ -5,7 +5,7 @@
 import "./env";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
-import { AngleError, prepareAngle } from "../src/server/angles";
+import { AngleError, MORE_SHOTS, prepareAngle, shotsPerMoment } from "../src/server/angles";
 import { createMoment } from "../src/server/moments";
 
 const TAG = "[limittest]";
@@ -46,7 +46,16 @@ async function main() {
     await check("at 100, the next is refused", async () => {
       await assert.rejects(prepareAngle(owner, { code: m.code, mediaType: "PHOTO" }), tooMany);
     });
+
+    await check("a member given more (Zaina, 24/12) goes past 100, up to 300", async () => {
+      assert.equal(shotsPerMoment("cmwwehlv2000207lbwtdqaji8"), 300);
+      MORE_SHOTS.add(owner.id);
+      await prepareAngle(owner, { code: m.code, mediaType: "PHOTO" }); // the 101st
+      await shots(199, "READY"); // 300
+      await assert.rejects(prepareAngle(owner, { code: m.code, mediaType: "PHOTO" }), tooMany);
+    });
   } finally {
+    MORE_SHOTS.delete(owner.id);
     await db.angle.deleteMany({ where: { contributorId: owner.id } });
     await db.moment.deleteMany({ where: { creatorId: owner.id } });
     await db.user.deleteMany({ where: { id: owner.id } });

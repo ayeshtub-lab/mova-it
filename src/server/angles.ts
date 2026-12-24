@@ -24,6 +24,11 @@ const VIDEO_SECONDS_TOLERANCE = 0.5;
 // 30 until 2026-11-09: his own «من انتاج مزرعتي» reached 29 and new shots were refused after the
 // third («تجاوزت الحد»). A moment grows over months; 100 a person (and 60 uploads an hour) still stops abuse.
 const ANGLES_PER_USER_PER_MOMENT = 100;
+// Members given more by him, by name: Zaina Ayesh (2026-12-24: 93 and 92 shots in two of her moments,
+// and new ones refused). The next nearest member had 41, so everybody else keeps the 100.
+const MORE_PER_MOMENT = 300;
+export const MORE_SHOTS = new Set(["cmwwehlv2000207lbwtdqaji8"]);
+export const shotsPerMoment = (userId: string) => (MORE_SHOTS.has(userId) ? MORE_PER_MOMENT : ANGLES_PER_USER_PER_MOMENT);
 // An upload that never finished counts only this long (it is deleted after 3 hours, src purgeStaleUploads):
 // one that failed mid-way used to take a place until then.
 const UNFINISHED_COUNTS_MS = 30 * 60 * 1000;
@@ -154,7 +159,7 @@ export async function prepareAngle(user: User, input: PrepareAngleInput, ipCount
       NOT: { status: "PROCESSING", uploadedAt: { lt: new Date(Date.now() - UNFINISHED_COUNTS_MS) } },
     },
   });
-  if (existing >= (moment.kind === "STORY" ? SHOTS_PER_STORY : ANGLES_PER_USER_PER_MOMENT)) throw new AngleError("too_many");
+  if (existing >= (moment.kind === "STORY" ? SHOTS_PER_STORY : shotsPerMoment(user.id))) throw new AngleError("too_many");
 
   // The same photo again, or one nearly the same (src/lib/dhash.ts, 2026-11-10): refused here,
   // before anything goes up, with where it already is.

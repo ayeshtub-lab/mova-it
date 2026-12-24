@@ -19,8 +19,6 @@ import { unnamedGuest } from "@/lib/guest-name";
 import { InstallPrompt } from "@/app/InstallPrompt";
 import { EnglishBar } from "@/app/EnglishBar";
 import { GoogleAnalytics } from "@/app/GoogleAnalytics";
-import { StoryChat } from "@/app/StoryChat";
-import { storyChatFor } from "@/server/story-chat";
 import "./globals.css";
 
 const cairo = Cairo({
@@ -103,8 +101,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             labels={{ ...dict.nav, me: user.isGuest ? dict.nav.account : dict.nav.me }}
           />
         )}
-        {/* «💬 زاومو AI» (2/12): only where it's switched on (STORY_CHAT), for members, in Arabic. */}
-        {locale === "ar" && storyChatFor(user) && <StoryChat voice={dict.editShot.voice} />}
+        {/* «💬 زاومو AI» (src/app/StoryChat.tsx) was here from 2/12 to 24/12: taken off at his ask. The
+            stories written with it stay under their photos; mount <StoryChat> again to bring it back. */}
       </body>
     </html>
   );
