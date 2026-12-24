@@ -21,6 +21,10 @@ export default function robots(): MetadataRoute.Robots {
       // reports sold to others, and never a visitor. By name only — no search engine, no link
       // preview and no AI answer is among them.
       { userAgent: ["SERankingBacklinksBot", "AhrefsBot", "SemrushBot", "MJ12bot"], disallow: "/" },
+      // Kakao's crawler for its Korean search (2026-12-24, his «آه، جهّزه»): 3,508 of ~20K server
+      // calls in a day, the most of any bot, for readers who don't read Arabic. KakaoTalk's link
+      // preview has another name (kakaotalk-scrap) and stays open.
+      { userAgent: "KakaoBot", disallow: "/" },
     ],
     // The Arabic map, and the English one apart (2026-11-20).
     sitemap: [`https://${CANONICAL_HOST}/sitemap.xml`, `https://${CANONICAL_HOST}/sitemap-en.xml`],
