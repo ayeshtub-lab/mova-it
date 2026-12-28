@@ -93,6 +93,10 @@ async function main() {
       await db.angle.update({ where: { id: s.id }, data: { soundKey: "m01" } });
       assert.notEqual(await markedPhotoUrl(null, s.id), url, "a new sound, a new video");
       assert.equal(await markPending(5), 0, "nothing left to make ahead");
+      // (the cron by day: only shots touched lately — src/lib/night-rest.ts)
+      await db.angle.update({ where: { id: s.id }, data: { soundKey: "m02" } });
+      assert.equal(await markPending(5, new Date(Date.now() + 60_000)), 0, "untouched since: left to the nightly look");
+      assert.equal(await markPending(5, new Date(Date.now() - 60_000)), 1, "touched a moment ago: made ahead");
     });
 
     await check("a photo whose person's sound is gone (withdrawn): shared as a picture, never retried for ever", async () => {

@@ -96,9 +96,10 @@ export async function markedPhotoUrl(user: User | null, angleId: string) {
 
 // Photos with a sound whose shared video isn't made yet (it takes a while, unlike a picture):
 // made ahead by the cron, a few per run, so a share never waits.
-export async function markPending(limit = 2) {
+// `since`: only shots touched since then (src/lib/night-rest.ts copiesSince).
+export async function markPending(limit = 2, since?: Date) {
   const photos = await db.angle.findMany({
-    where: { mediaType: "PHOTO", status: "READY", mediaPath: { not: null }, soundKey: { not: null } },
+    where: { mediaType: "PHOTO", status: "READY", mediaPath: { not: null }, soundKey: { not: null }, ...(since ? { updatedAt: { gte: since } } : {}) },
     orderBy: { uploadedAt: "desc" },
     take: 300,
     include: { moment: { select: { id: true, code: true, title: true } }, contributor: { select: { displayName: true } } },

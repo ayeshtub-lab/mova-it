@@ -1,4 +1,5 @@
 import { plain } from "@/lib/clip";
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { hashtagsIn, normalizeTag } from "@/lib/hashtags";
@@ -52,12 +53,29 @@ type Node = { id: string; slug: string; nameAr: string; kind: string; parentId: 
 
 // Every topic page there is, biggest first. Worked out from all public shots with a place (once
 // per request).
-export const topicIndex = cache(async (now = new Date()): Promise<Topic[]> => (await topicsAll(now)).kept);
+export const topicIndex = cache(async (now?: Date): Promise<Topic[]> => (await topicsAll(now)).kept);
 
 // The pages above, and also every real topic that was left out for repeating one of them (kept
 // with the page it repeats): such an address may already be in Google, and it must never become
 // a 404 — it still shows, pointing search engines to the page it repeats (src/app/p/[slug]/[topic]).
-const topicsAll = cache(async (now = new Date()) => {
+//
+// Kept half an hour for everyone (2026-12-28, his ask to cut costs without slowing anything): it
+// reads every public shot, and every moment page and place page asked for it anew — some 700 times
+// a day. What a page then SHOWS is asked for fresh (topicPage), so a shot hidden or made private is
+// gone at once; only a new topic page, or a count, may come half an hour late.
+const KEEP_SECONDS = 1800;
+type Topics = { kept: Topic[]; repeated: (Topic & { repeats: Topic })[] };
+const keptTopics = unstable_cache(() => computeTopics(new Date()), ["topics-1"], { revalidate: KEEP_SECONDS });
+// (The cache keeps JSON: the dates come back as text.)
+const dated = <T extends Topic>(t: T): T => ({ ...t, updatedAt: new Date(t.updatedAt) });
+const topicsAll = cache(async (now?: Date): Promise<Topics> => {
+  // Outside Next (scripts, tests) there is no such cache: worked out anew.
+  if (now || !process.env.NEXT_RUNTIME) return computeTopics(now ?? new Date());
+  const { kept, repeated } = await keptTopics();
+  return { kept: kept.map(dated), repeated: repeated.map((t) => ({ ...dated(t), repeats: dated(t.repeats) })) };
+});
+
+async function computeTopics(now: Date): Promise<Topics> {
   const shots = await db.angle.findMany({
     where: shownPublic(now),
     select: { id: true, scene: true, aiText: true, contributorId: true, placeId: true, uploadedAt: true, moment: { select: { title: true, description: true, _count: { select: { angles: true } } } } },
@@ -127,7 +145,7 @@ const topicsAll = cache(async (now = new Date()) => {
     kept: kept.map(view).sort((x, y) => y.shotIds.length - x.shotIds.length),
     repeated: repeated.map((r) => ({ ...view(r.g), repeats: view(r.of) })),
   };
-});
+}
 
 // The chips people see, without near-repeats (2026-10-16: at أرطاس eight of fifteen were coffee —
 // «صور قهوة حقيقية», «صور فنجان قهوة»…): a topic sharing a main word with one already shown, over
@@ -175,6 +193,8 @@ export async function topicPage(slug: string, rawTopic: string, viewerId: string
       include: { moment: { select: { code: true, title: true } }, contributor: { select: { displayName: true } }, place: { select: { nameAr: true } } },
     }),
   ]);
+  // (All of its shots hidden since the pages were last worked out: no such page any more.)
+  if (!angles.length) return null;
   return {
     ...page,
     canonicalOf: again ? again.repeats : null,

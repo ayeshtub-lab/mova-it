@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { restNow } from "@/lib/night-rest";
+import { copiesSince, restNow } from "@/lib/night-rest";
 import { brandPending } from "@/server/branded";
 import { markPending } from "@/server/marked";
 import { describePending, recheckUnscreened } from "@/server/angles";
@@ -74,8 +74,10 @@ export async function GET(request: Request) {
     if (!n || Date.now() > started + 30_000) break;
   }
   // A new copy is started only within the first 90 s of the run, so it ends within the 300 s.
-  const made = await brandPending(3, started + 90_000);
-  const photos = await markPending(2);
+  // Only the shots touched lately, and all of them once a night (src/lib/night-rest.ts).
+  const since = copiesSince(new Date(started));
+  const made = await brandPending(3, started + 90_000, since);
+  const photos = await markPending(2, since);
   console.log("branded ahead", { made, photos, weather, rechecked, described, retitled, searchTitled, trialled, translated });
   return NextResponse.json({ made, photos, weather, rechecked, described, retitled, searchTitled, trialled, translated });
 }

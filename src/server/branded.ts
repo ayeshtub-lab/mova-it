@@ -106,9 +106,10 @@ export async function brandAfterChange(angleId: string) {
 // The cron: older videos without their current stamped copy, a few per run — the newest first, and
 // none started after `startBy` (a copy of busy footage takes ~3 minutes: the run's 5 were cut off
 // mid-copy, its work lost, 2026-10-17).
-export async function brandPending(limit = 3, startBy = Number.POSITIVE_INFINITY) {
+// `since`: only shots touched since then (src/lib/night-rest.ts copiesSince).
+export async function brandPending(limit = 3, startBy = Number.POSITIVE_INFINITY, since?: Date) {
   const videos = await db.angle.findMany({
-    where: { mediaType: "VIDEO", status: "READY", mediaPath: { not: null } },
+    where: { mediaType: "VIDEO", status: "READY", mediaPath: { not: null }, ...(since ? { updatedAt: { gte: since } } : {}) },
     orderBy: { uploadedAt: "desc" },
     take: 300,
     include: { moment: { select: { id: true, code: true, title: true, visibility: true } }, contributor: { select: { displayName: true } } },
